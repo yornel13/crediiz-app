@@ -86,4 +86,11 @@ data class ClientResponse(
     val uploadBatchId: String?,
     val createdAt: String,
     val updatedAt: String,
+    /**
+     * Start of the client's current work cycle (ISO-8601), set by the admin
+     * "reassign" action. `null` means "since forever" (never reassigned).
+     * Defaulted to null so a backend that predates the field — or an endpoint
+     * that doesn't include it — degrades gracefully.
+     */
+    val cycleStartedAt: String? = null,
 )

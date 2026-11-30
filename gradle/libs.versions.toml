@@ -31,6 +31,9 @@ googleServices = "4.4.2"
 firebaseCrashlyticsPlugin = "3.0.2"
 firebaseBom = "33.7.0"
 
+# Test-only: runs Room against a real SQLite on the JVM (no device needed)
+robolectric = "4.16.1"
+
 [libraries]
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
 junit = { group = "junit", name = "junit", version.ref = "junit" }
@@ -91,6 +94,9 @@ kotlinx-coroutines-test = { group = "org.jetbrains.kotlinx", name = "kotlinx-cor
 androidx-lifecycle-viewmodel-compose = { group = "androidx.lifecycle", name = "lifecycle-viewmodel-compose", version.ref = "lifecycleViewmodelCompose" }
 androidx-lifecycle-runtime-compose = { group = "androidx.lifecycle", name = "lifecycle-runtime-compose", version.ref = "lifecycleViewmodelCompose" }
 core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtxVersion" }
+
+# Test-only (unit tests that execute the real Room SQL — see app/src/test/.../data/local/db)
+robolectric = { group = "org.robolectric", name = "robolectric", version.ref = "robolectric" }
 
 # Linphone SDK (SIP/VoIP outbound calling against Voselia)
 linphone-sdk-android = { group = "org.linphone", name = "linphone-sdk-android", version.ref = "linphoneSdk" }

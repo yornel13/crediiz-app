@@ -1,7 +1,9 @@
 package com.project.vortex.callsagent.data.repository
 
+import android.util.Log
 import com.project.vortex.callsagent.common.enums.SyncStatus
 import com.project.vortex.callsagent.data.local.db.InteractionDao
+import com.project.vortex.callsagent.data.local.db.PushedInteraction
 import com.project.vortex.callsagent.data.local.entity.InteractionEntity
 import com.project.vortex.callsagent.data.mapper.toDomain
 import com.project.vortex.callsagent.domain.model.Interaction
@@ -13,6 +15,8 @@ import kotlinx.coroutines.withContext
 import java.time.Instant
 import javax.inject.Inject
 import javax.inject.Singleton
+
+private const val TAG = "InteractionRepository"
 
 @Singleton
 class InteractionRepositoryImpl @Inject constructor(
@@ -48,9 +52,25 @@ class InteractionRepositoryImpl @Inject constructor(
         dao.findBySyncStatus(SyncStatus.PENDING).map { it.toDomain() }
     }
 
-    override suspend fun markSynced(mobileSyncIds: List<String>) = withContext(Dispatchers.IO) {
-        if (mobileSyncIds.isNotEmpty()) {
-            dao.markSyncStatus(mobileSyncIds, SyncStatus.SYNCED)
+    override suspend fun markSynced(pushed: List<Interaction>) = withContext(Dispatchers.IO) {
+        if (pushed.isEmpty()) return@withContext
+        val marked = dao.markPushedAsSynced(
+            pushed.map {
+                PushedInteraction(
+                    mobileSyncId = it.mobileSyncId,
+                    outcome = it.outcome,
+                    durationSeconds = it.durationSeconds,
+                    disconnectCause = it.disconnectCause,
+                    confirmedByAgent = it.confirmedByAgent,
+                )
+            },
+        )
+        if (marked < pushed.size) {
+            Log.i(
+                TAG,
+                "${pushed.size - marked} interaction(s) changed while being pushed — " +
+                    "left PENDING for the next sync",
+            )
         }
     }
 

@@ -26,8 +26,14 @@ import com.project.vortex.callsagent.data.local.entity.NoteEntity
     // is NOT a disposable cache anymore: it holds un-synced PENDING rows
     // that survive logout, so destructive migration would destroy field
     // data. Every schema change from here on needs a hand-written step.
-    version = 13,
-    exportSchema = false,
+    // v14: ClientEntity.cycleStartedAt (work-cycle boundary set by the admin
+    // reassignment) — MIGRATION_13_14.
+    //
+    // RULE: no later build may declare a version below 14 (a downgrade
+    // crashes on open instead of wiping — see Migrations.kt). The schema of
+    // every version is exported to app/schemas and must be committed.
+    version = 14,
+    exportSchema = true,
 )
 @TypeConverters(Converters::class)
 abstract class AppDatabase : RoomDatabase() {

@@ -70,4 +70,25 @@ data class ClientEntity(
     val uploadBatchId: String?,
     val createdAt: Instant,
     val updatedAt: Instant,
+    /**
+     * Start of the client's current work cycle, as last applied by
+     * [com.project.vortex.callsagent.data.local.db.ClientDao.replaceAllAssigned].
+     * `null` = "since forever" (never reassigned, or a backend that doesn't
+     * send the field).
+     *
+     * Owned exclusively by the assigned-set reconciliation. It drives two
+     * things: a CHANGE of this value makes the server's attempt count win
+     * (see
+     * [com.project.vortex.callsagent.data.local.db.ClientReconciliationPolicy]),
+     * and the stored value is the cut-off of the history sweep that runs on
+     * every pull
+     * ([com.project.vortex.callsagent.data.local.db.LocalHistoryPurgeQueries]).
+     * Every other writer of this table must carry the stored value over
+     * untouched, otherwise the next pull could not detect the new cycle.
+     * Stored at millisecond precision.
+     *
+     * Declared last with a default so the column is nullable without a SQL
+     * default — exactly what `MIGRATION_13_14` adds.
+     */
+    val cycleStartedAt: Instant? = null,
 )

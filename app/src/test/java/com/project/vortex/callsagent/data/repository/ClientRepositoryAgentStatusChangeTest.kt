@@ -6,9 +6,8 @@ import com.project.vortex.callsagent.common.enums.RemovalReason
 import com.project.vortex.callsagent.common.enums.SyncStatus
 import com.project.vortex.callsagent.common.telemetry.TelemetryLogger
 import com.project.vortex.callsagent.data.error.ErrorMapper
-import com.project.vortex.callsagent.data.local.db.ClientAttemptCount
-import com.project.vortex.callsagent.data.local.db.ClientDao
 import com.project.vortex.callsagent.data.local.db.FollowUpDao
+import com.project.vortex.callsagent.data.local.db.InMemoryClientDao
 import com.project.vortex.callsagent.data.local.db.LocalAgentStatusChangeDao
 import com.project.vortex.callsagent.data.local.entity.ClientEntity
 import com.project.vortex.callsagent.data.local.entity.FollowUpEntity
@@ -328,7 +327,11 @@ class ClientRepositoryAgentStatusChangeTest {
         }
     }
 
-    private class FakeClientDao : ClientDao {
+    /**
+     * [InMemoryClientDao] with a pinned [findById] row and an upsert log —
+     * what these tests assert on. Everything else is inherited.
+     */
+    private class FakeClientDao : InMemoryClientDao() {
         /** Row returned by [findById] — drives `fromStatus` in the repo. */
         var existing: ClientEntity? = null
 
@@ -337,33 +340,6 @@ class ClientRepositoryAgentStatusChangeTest {
 
         override suspend fun findById(id: String): ClientEntity? = existing
         override suspend fun upsert(clients: List<ClientEntity>) { upserted += clients }
-
-        override suspend fun setStatus(clientId: String, status: ClientStatus, now: Instant) {}
-        override suspend fun setRemovalReason(clientId: String, reason: RemovalReason?, now: Instant) {}
-        override suspend fun applyInteractionUpdate(
-            clientId: String,
-            lastCalledAt: Instant,
-            lastOutcome: CallOutcome,
-            now: Instant,
-        ) {}
-        override suspend fun refineOutcome(clientId: String, outcome: CallOutcome, now: Instant) {}
-        override suspend fun updateLastNote(clientId: String, note: String, now: Instant) {}
-        override suspend fun agentCallAttemptsByIds(ids: List<String>): List<ClientAttemptCount> =
-            emptyList()
-        override suspend fun deleteNotIn(ids: List<String>) {}
-        override suspend fun deleteAll() {}
-        override suspend fun findByNormalizedPhone(phone: String): ClientEntity? = null
-
-        override fun observeByStatus(status: ClientStatus): Flow<List<ClientEntity>> = flowOf(emptyList())
-        override fun observePendingNeverCalled(): Flow<List<ClientEntity>> = flowOf(emptyList())
-        override fun searchPendingNeverCalled(query: String): Flow<List<ClientEntity>> = flowOf(emptyList())
-        override fun observePendingForRetry(): Flow<List<ClientEntity>> = flowOf(emptyList())
-        override fun searchPendingForRetry(query: String): Flow<List<ClientEntity>> = flowOf(emptyList())
-        override fun observeById(id: String): Flow<ClientEntity?> = flowOf(null)
-        override fun searchByStatus(status: ClientStatus, query: String): Flow<List<ClientEntity>> = flowOf(emptyList())
-        override fun observeRecent(since: Instant): Flow<List<ClientEntity>> = flowOf(emptyList())
-        override fun searchRecent(since: Instant, query: String): Flow<List<ClientEntity>> = flowOf(emptyList())
-        override fun observeUnscheduledActive(): Flow<List<ClientEntity>> = flowOf(emptyList())
     }
 
     private class FakeLocalAgentStatusChangeDao : LocalAgentStatusChangeDao {
