@@ -4,9 +4,11 @@ Single source of truth for the contract between the Android app
 (`calls-agends`) and the NestJS backend (`calls-core`). When something
 changes on either side that the other consumes, document it here.
 
-Last updated: **2026-04-26** — added § 2.2 (client dismissal feature)
-and § 2.3 (admin reactivate / reassign-after-dismissal endpoints).
-Previous update: 2026-04-25 (`direction` field synced; mobile v1.0
+Last updated: **2026-11-13** — added § 2.4 (work cycle `cycleStartedAt`,
+per-agent semantics of `GET /clients/assigned`, app-version headers) for
+app 1.1.0 (`versionCode 12`).
+Previous updates: 2026-04-26 — § 2.2 (client dismissal feature) and § 2.3
+(admin reactivate / reassign-after-dismissal endpoints); 2026-04-25 (`direction` field synced; mobile v1.0
 contract locked).
 
 ---
@@ -16,12 +18,13 @@ contract locked).
 | Method | Path | Purpose | Mobile call site |
 |---|---|---|---|
 | `POST` | `/auth/login` | Agent login → JWT | `AuthApi.login` |
-| `GET`  | `/clients/assigned?status=PENDING` | Agent's queue | `ClientsApi.getAssigned`, called from `LoginViewModel.hydrate()` and the periodic sync |
+| `GET`  | `/clients/assigned` | Agent's full assigned set, any status (see § 2.4 for field semantics) | `ClientsApi.getAssigned(null)` via `ClientRepository.refreshAssigned`, called from `LoginViewModel.hydrate()` and every sync |
 | `GET`  | `/follow-ups/agenda` | Agent's follow-ups | `FollowUpsApi.getAgenda` |
 | `POST` | `/sync/interactions` | Push pending interactions / notes / follow-ups / completed-followups / **dismissals** (see § 2.2) | `SyncApi.sync` (orchestrated by `SyncManager`) |
 
 All routes require the `AGENT` role (JWT bearer in `Authorization`
-header — handled by `AuthInterceptor` on the mobile side).
+header — handled by `AuthInterceptor` on the mobile side). Since app 1.1.0
+every request also carries the app-version headers (§ 2.4.3).
 
 ---
 
@@ -121,6 +124,135 @@ the client document response (or via a dedicated
 `GET /clients/:id/dismissals` if we prefer to keep the main payload
 small — implementation choice on the backend side).
 
+### 2.4 Work cycle, per-agent queue fields and app version (Fase 2, bloque 1)
+
+**Status:** ✅ mobile side shipped in app **1.1.0** (`versionCode 12`,
+Room v14). Backend side: `calls-core` Fase 2 bloque 1, phases B–C. Shared
+design: `calls-core/docs/crediiz-fase-2-bloque-1-diseno-tecnico.md`.
+
+Rule of the block: **what the agent must not see, the server does not
+send.** The app does not filter other agents' data; it only handles the one
+case the server cannot — an agent who gets back a client they already worked.
+
+#### 2.4.1 `cycleStartedAt`
+
+| Layer | Form |
+|---|---|
+| Mongo schema (`calls-core`) | `Client.cycleStartedAt: Date \| null` (default `null` = "since forever"). Set to `now` by `POST /clients/reassign`; never cleared |
+| `GET /clients/assigned` | `cycleStartedAt`: ISO-8601 string or `null` |
+| `ClientResponse` (Kotlin/Moshi) | `val cycleStartedAt: String? = null` — optional, so a backend without the field still parses |
+| `ClientEntity` (Room v14) | `cycleStartedAt: Instant?` → column `cycleStartedAt INTEGER` (nullable, no default), added by `MIGRATION_13_14` |
+| Domain model `Client` | Not mapped — persistence-only, never shown in the UI |
+
+**How the app uses it.** Two independent uses, both inside
+`ClientDao.replaceAllAssigned` (one transaction per pull):
+
+*1. Which `agentCallAttempts` is stored* (`ClientReconciliationPolicy`):
+
+| Stored on device | Incoming | Meaning | `agentCallAttempts` stored |
+|---|---|---|---|
+| (client not on device) | `null` or date | New on the device | Server value |
+| `null` / date | same value | Same cycle | Server value — except when the device holds a call for that client that is **not pushed yet**: then `max(server, local)` |
+| `null` | date | Cycle changed | Server value (even with an un-pushed call) |
+| date | different date | Cycle changed | Server value |
+| date | `null` | Field not sent (older backend / rollback) | **Not** a change: stored date kept; rule of "same cycle" |
+
+"Same value" is compared at **millisecond** precision (what the local column
+stores): extra digits in the ISO string are ignored.
+
+*2. History sweep* (`LocalHistoryPurgeQueries`) — on **every** pull, not only
+when the cycle changes: for each client with a stored `cycleStartedAt`, the
+app deletes from the device its **already-pushed** interactions
+(`callStartedAt`), notes (`deviceCreatedAt`), follow-ups (`deviceCreatedAt`)
+and local status-change audit rows (`timestamp`) dated strictly before it.
+The same pass deletes the already-pushed history of clients that are no
+longer assigned. Rows still waiting to be pushed — and interactions the agent
+has not confirmed in Post-Call — are never deleted; they are pushed first and
+swept by a later pull (see `KNOWN_ISSUES.md` KI-04).
+
+**Single-client endpoints.** `POST /clients/:id/agent-status-change` and
+`PUT /clients/:id/quotation` return, for the AGENT role, the client in the
+**same per-agent projection** as `GET /clients/assigned` (design doc §2.8),
+and the app writes it over the local row. That write
+(`ClientDao.upsertServerSnapshot`) always keeps the **stored**
+`cycleStartedAt` and `agentCallAttempts`, whatever the response carries: the
+cycle transition is owned by the `GET /clients/assigned` pull, and the stored
+attempts may include a call that is still un-pushed. The only case where the
+response's `agentCallAttempts` is used is a client that is not on the device.
+The backend may include or omit `cycleStartedAt` in those two responses — the
+app ignores it there.
+
+**Outbox acknowledgement.** An interaction is marked as synced only if the
+row on the device still equals what was pushed (`outcome`,
+`durationSeconds`, `disconnectCause`, and the local Post-Call confirmation).
+If the agent saved Post-Call while the request was in flight, the same
+`mobileSyncId` is pushed again with the final outcome — the backend must keep
+answering `updated` / `duplicate` for a repeated `mobileSyncId` (it does:
+upsert by `mobileSyncId`).
+
+**Backend requirements the app relies on:**
+
+- `cycleStartedAt` only moves forward and is never set back to `null`.
+- The same cycle must always serialize to the same instant at millisecond
+  precision (the app truncates to milliseconds before comparing).
+- Event dates used for the frontier match the app's: interaction
+  `callStartedAt`, note `deviceCreatedAt ?? createdAt`.
+
+#### 2.4.2 Per-agent semantics of `GET /clients/assigned`
+
+Same shape and field names as before; the **content** is now scoped to the
+requesting agent within the client's current cycle. The app reads the same
+fields it always read — no UI change.
+
+| Field | Value sent by the backend |
+|---|---|
+| `agentCallAttempts` | Requesting agent's interactions with the client inside the cycle. Drives "Sin llamar" (0) vs "Para reintentar" (>0) |
+| `callAttempts` | Same value as `agentCallAttempts` (was team-wide). Shown in the "intentos" chip |
+| `lastCalledAt`, `lastOutcome` | From the requesting agent's last interaction inside the cycle; `null` if none |
+| `lastNote` | Last note written by the requesting agent inside the cycle (type `STATUS_CHANGE` excluded); `null` if none |
+| `quotation` | `null` when `quotation.updatedAt < cycleStartedAt` |
+| `cycleStartedAt` | New — § 2.4.1 |
+| `noContactCount`, `notInterestedCount` | Omitted (the app never read them) |
+
+Related agent endpoints, also filtered server-side (no app change):
+`GET /clients/:id/activity` returns the agent's own interactions and the
+agent's + admin's notes inside the cycle; `GET /clients/:id/status-history`
+returns the agent's + admin's changes inside the cycle, excluding
+`ADMIN_REASSIGN`. Hydration is insert-if-absent; if a response fetched before
+a reassignment re-adds pre-cycle rows, the next pull sweeps them again.
+
+`POST /sync/interactions` never returns an error for an event that predates
+the cycle or comes from an agent without the assignment: it is stored for
+audit and has no effect on the client. The app treats the usual `created` /
+`duplicate` / `updated` statuses as synced.
+
+#### 2.4.3 App-version headers
+
+Sent on **every** request (login included) by `AppVersionInterceptor`
+(`data/remote/interceptor/`), values from `BuildConfig`:
+
+| Header | Value | Example |
+|---|---|---|
+| `X-App-Version-Code` | `BuildConfig.VERSION_CODE` (integer as string) | `12` |
+| `X-App-Version-Name` | `BuildConfig.VERSION_NAME` | `1.1.0` |
+
+The backend reads them on `GET /clients/assigned` and stores
+`Agent.lastAppVersionCode / lastAppVersionName / lastSeenAt`. Builds ≤ 1.0.10
+send neither header (the agent shows as "never reported").
+`REASSIGN_MIN_APP_VERSION_CODE` (default `12`) is the first build with the
+cycle reconciliation: the backend skips a reassignment
+(`TARGET_AGENT_OUTDATED_APP`) when the target agent already worked the client
+and runs an older build.
+
+#### 2.4.4 Compatibility matrix
+
+| App | Backend | Result |
+|---|---|---|
+| ≤ 1.0.10 | without bloque 1 | As before |
+| ≤ 1.0.10 | with bloque 1 | Works: unknown field ignored, sees only its own data. Keeps local attempts/history if it gets a client back — prevented server-side by `TARGET_AGENT_OUTDATED_APP` |
+| 1.1.0 | without bloque 1 | Works: `cycleStartedAt` absent → `null` → no dated sweep; attempts = server value, or `max` while a call is un-pushed. Headers ignored. The departed-client sweep (KI-04) is active regardless |
+| 1.1.0 | with bloque 1 | Full behaviour |
+
 ---
 
 ## 3. Items NOT in scope for v1.0 backend
@@ -200,9 +332,13 @@ After the backend is live with these changes:
    - Splash → Login (`agent1@test.com / test1234`).
    - Onboarding gate → grant 6 permissions + dialer role.
    - Clients tab → see assigned queue.
-4. Local Room schema is at `version = 2`
-   (`fallbackToDestructiveMigration` until v1.0). Fresh install or
-   re-install wipes the device DB cleanly.
+4. Local Room schema is at `version = 14` and upgrades through
+   hand-written migrations (`data/local/db/Migrations.kt`). Room holds
+   un-pushed rows, so **install over the existing app** (do not uninstall):
+   a re-install wipes the device DB, including anything not yet synced.
+   A build with a **lower** Room version than the one on the tablet does not
+   open the database (it crashes instead of wiping it) — never ship one
+   (`KNOWN_ISSUES.md` KI-06).
 
 ---
 

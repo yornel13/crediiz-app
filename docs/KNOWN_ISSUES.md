@@ -9,7 +9,8 @@ This file is the parking lot for "we found it, we'll deal with it later."
 Do not start work on these until they are explicitly prioritized into
 [`DEVELOPMENT_PLAN.md`](./DEVELOPMENT_PLAN.md).
 
-Last updated: **2026-04-25** (KI-05 verified and closed; KI-04 reclassified)
+Last updated: **2026-11-13** (app 1.1.0, Room v14 — KI-04 closed; KI-06 and KI-07 fixed; KI-08 opened; KI-03 scope clarified)
+Previous update: 2026-04-25 (KI-05 verified and closed; KI-04 reclassified)
 
 ---
 
@@ -19,9 +20,12 @@ Last updated: **2026-04-25** (KI-05 verified and closed; KI-04 reclassified)
 |---|---|---|---|
 | [KI-01](#ki-01--replaceall-is-destructive-and-overwrites-pending-local-changes) | 🔴 High | `replaceAll` is destructive and overwrites pending local changes | Pending review |
 | [KI-02](#ki-02--race-between-two-consecutive-refreshassigned-calls-empties-clients-tab) | ✅ Closed | Race between two consecutive `refreshAssigned` calls empties Clients tab | Fixed 2026-04-26 — replaceAllByStatus is status-scoped now |
-| [KI-03](#ki-03--no-in-call-guard-for-data-refresh) | ✅ Closed | No "in-call" guard for data refresh | Fixed — `InCallGate` gates the pull half of every sync |
-| [KI-04](#ki-04--unassigned-client-leaves-orphan-local-records-with-no-reconciliation) | 🟠 Medium-High | Unassigned client leaves orphan local records with no reconciliation | Pending review (downgraded from 🔴 after KI-05) |
+| [KI-03](#ki-03--no-in-call-guard-for-data-refresh) | ✅ Closed | No "in-call" guard for data refresh | Fixed — `InCallGate` gates the pull half of every **sync**. Two UI-triggered pulls do not go through it (documented, no data loss) |
+| [KI-04](#ki-04--unassigned-client-leaves-orphan-local-records-with-no-reconciliation) | ✅ Closed | Unassigned client leaves orphan local records with no reconciliation | Fixed in app 1.1.0 (2026-11-13) — a set-based sweep on every pull removes already-pushed history of departed clients and of previous work cycles; un-pushed rows are kept, pushed, then swept |
 | [KI-05](#ki-05--unverified-cascade-behavior-on-client-fk) | ✅ Closed | CASCADE behavior on Client FK — verified: no FK declared | Closed 2026-04-25 |
+| [KI-06](#ki-06--a-room-downgrade-silently-wiped-the-device-database) | ✅ Closed | A Room downgrade silently wiped the device database | Fixed in app 1.1.0 — downgrade now crashes on open, data intact. **Rule: no build may go below Room version 14** |
+| [KI-07](#ki-07--interaction-marked-synced-with-an-outcome-the-server-never-received) | ✅ Closed | Interaction marked `SYNCED` with an outcome the server never received | Fixed in app 1.1.0 — the ack only applies if the row is still the one that was pushed |
+| [KI-08](#ki-08--agenda-pull-can-overwrite-a-follow-up-completion-that-was-not-pushed-yet) | 🟠 Medium | Agenda pull can overwrite a follow-up completion that was not pushed yet | Pending review (found 2026-11-13, pre-existing, not changed) |
 
 ---
 
@@ -158,6 +162,27 @@ silent refresh during it is harmless. Gating only on
 protecting the moments where the agent is actively talking and
 shouldn't see the row shift under their fingers.
 
+**Pulls that do NOT go through the gate (verified 2026-11-13):**
+
+- `ClientsViewModel.refresh()` — the Clients screen's init refresh and
+  pull-to-refresh call `ClientRepository.refreshAssigned()` directly.
+- `LoginViewModel.hydrate()` — `refreshAssigned()` + `refreshAgenda()` right
+  after login (no call can be in progress at that point).
+
+So "the pull is skipped during a call" is true for `SyncManager` only. A pull
+from the Clients screen can run mid-call and, since app 1.1.0, it also runs
+the history sweep (KI-04). **Nothing is lost:** the interaction of the call in
+progress does not exist until hang-up and is born `PENDING` and unconfirmed,
+and the sweep never deletes un-pushed or unconfirmed rows. The only effect is
+the original KI-03 one — lists (and, after a reassignment, the client's
+timeline) can change under the agent while talking.
+
+Not gated on purpose in 1.1.0: gating inside `ClientRepositoryImpl` would
+create a dependency cycle (`ClientRepository → InCallGate → CallController →
+ClientRepository`), and gating in `ClientsViewModel` changes what
+pull-to-refresh does on screen — a UI decision, out of scope of the block.
+If it is ever wanted, the place is `ClientsViewModel.refresh()`.
+
 **Files:**
 - New: `data/sync/InCallGate.kt`
 - Modified: `data/sync/SyncManager.kt`
@@ -222,7 +247,118 @@ for power-user diagnostics.
 
 ---
 
-## KI-04 — Unassigned client leaves orphan local records with no reconciliation
+## KI-04 — Unassigned client leaves orphan local records with no reconciliation ✅ CLOSED
+
+**Resolution (2026-11-13, app 1.1.0 / Room v14 — Fase 2, bloque 1, paquetes D2–D3):**
+the assigned-set mirror (`ClientDao.replaceAllAssigned`) now ends with a
+**set-based history sweep**, in the same transaction that mirrors `clients`.
+The sweep runs on **every** pull — it is not tied to the moment a client
+leaves or changes cycle.
+
+A history row (interaction, note, follow-up, `local_agent_status_changes`) is
+deleted when it is **already pushed** and either its client is no longer in
+`clients`, or it is dated before its client's `cycleStartedAt`.
+
+| Case | What happens |
+|---|---|
+| Client left the assigned set (unassigned / hard-deleted) | Its `clients` row is deleted (as before) and its already-pushed history goes with it |
+| Orphans that already existed on the device (left behind by builds ≤ 1.0.10) | Swept on the first pull of 1.1.0 |
+| Client is in a work cycle (`cycleStartedAt` set — admin "volver a llamar") | Its already-pushed history dated **before** the cycle start is deleted on every pull: interactions by `callStartedAt`, notes and follow-ups by `deviceCreatedAt`, status-change audit by `timestamp`. A row dated exactly at the cycle start belongs to the new cycle |
+| Row still waiting to be pushed (`syncStatus = PENDING`, follow-up with `completionSyncStatus = PENDING`) | **Never deleted.** It is pushed normally and swept by a later pull once `SYNCED` |
+| Interaction not yet confirmed in Post-Call (`confirmedByAgent = 0`) | **Never deleted**, even if `SYNCED` — Post-Call / orphan-call recovery still re-saves it. Swept by a later pull once confirmed (or auto-confirmed after 24 h) |
+| Pre-cycle history re-inserted by a late hydration (`GET /clients/:id/activity` answered before the reassignment) | Swept by the next pull |
+
+**Per-agent attempts (`agentCallAttempts`).** The server value is stored
+as-is, except for a client that has a call on the device still waiting to be
+pushed: only then `max(server, local)` is kept (a pull racing ahead of the
+push must not bounce the client back to "Sin llamar"). A new cycle, or a
+client new on the device, always takes the server value. This gives a locally
+inflated count a way out — once nothing is un-pushed, the server wins.
+`ClientRepositoryImpl.refreshAssigned` holds a mutex across "fetch + apply",
+so concurrent pulls (sync, Clients screen, login) cannot be applied out of
+order. Cycles are compared at millisecond precision.
+
+**Why the original "stuck in PENDING forever" symptom is gone:** it had two
+halves. (1) The server side — `POST /sync/interactions` no longer rejects an
+event because the agent lost the assignment or the event predates the cycle;
+it always stores it for audit and simply does not let it affect the client
+(`calls-core`, design doc §2.3). Any other permanent per-item error is dropped
+from the outbox by `SyncItemPolicy`. (2) The device side — once pushed, the
+row has no client to hang from, so it is swept here.
+
+**Where the rules live:**
+
+- `data/local/db/ClientReconciliationPolicy.kt` — pure: which attempt count
+  and which cycle are stored, which clients departed.
+  (`ClientReconciliationPolicyTest`, plain JVM.)
+- `data/local/db/LocalHistoryPurgeQueries.kt` — the sweep: one `DELETE` per
+  table. The "already pushed" predicate of each table is a single constant
+  embedded in its statement.
+- `ClientDao.replaceAllAssigned` — one transaction: upsert → delete departed
+  clients → sweep.
+
+**Cost.** Four statements per pull, each one scan of a history table with a
+primary-key probe into `clients` — independent of how many clients were
+reassigned, nothing loaded into memory. No index on `clientId` was added: the
+probe goes from the history row to `clients.id`, so such an index would not
+be used by the sweep.
+
+**Tests.** `ClientDaoReplaceAllAssignedTest` and `InteractionSyncMarkTest` run
+the **real** Room-generated SQL against SQLite on the JVM (Robolectric,
+test-only dependency) — including every "must not be deleted" case and a
+3 000-client reassignment.
+
+**Interaction with other surfaces (checked, no behaviour change):**
+
+- *Agenda.* `GET /follow-ups/agenda` may still return a follow-up whose client
+  is not on the device (KI-04.b), or one created before the client's current
+  cycle. `replaceAgenda` re-inserts it after the client pull; the first kind
+  stays hidden by the `INNER JOIN clients` in
+  `FollowUpDao.observeActiveAgenda`, and both are swept again by the next
+  client pull. With the reassignment flow the server cancels those
+  follow-ups, so they stop coming back.
+- *Recientes.* Built from `clients.lastCalledAt` plus
+  `local_agent_status_changes` joined to a local client. Audit rows of a
+  departed client were already skipped by the list (no client to render);
+  sweeping them also stops them from inflating the pill count.
+- *Missed calls.* `missed_calls` is not touched.
+- *Call in progress.* The sync pull is skipped while the agent is in a call
+  (KI-03 / `InCallGate`), but a pull from the Clients screen is not — see
+  KI-03. No data can be lost either way: the interaction of the call in
+  progress does not exist until hang-up, and then it is `PENDING` and
+  unconfirmed. In the Post-Call window the interaction is protected by
+  `confirmedByAgent = 0`; notes and follow-ups saved there are `PENDING`.
+
+**Known residuals (accepted):**
+
+- *Device clock.* The frontier compares a device timestamp
+  (`callStartedAt`, `deviceCreatedAt`, `timestamp`) with the server's
+  `cycleStartedAt`. On a tablet whose clock runs behind, an event made right
+  after a reassignment can be dated "before the cycle" and disappear from the
+  device once pushed (the server applies the same frontier to the same
+  dates, so both sides agree; nothing is lost server-side). Tablets use
+  network time; the window is the clock error.
+- *Attempts, short stale window.* The mutex orders pulls among themselves,
+  not against the push. A pull whose request was answered before the server
+  processed a push, but applied after that push was acknowledged, stores the
+  older count until the next pull (the sync's own pull follows immediately).
+- *New cycle + a call made before the device learned about it.* The new-cycle
+  rule stores the server count even if a call is still un-pushed; the count
+  catches up on the pull after the push.
+
+**Verified off-device, not on a tablet.** `MigrationTest` builds a v13
+database file from the statements Room generated for 1.0.10
+(`RoomV13Schema.kt`), opens it with the shipped builder configuration and
+checks that un-pushed rows survive and that the migrated schema (every
+column: name, type, nullability, default, key position; every index) is
+identical to a database Room creates fresh at v14 — besides Room's own
+validation on open. From v14 on, schemas are exported to `app/schemas`. Still
+pending: an upgrade 1.0.10 → 1.1.0 on a real tablet with un-pushed events, and
+the sweep's duration on a tablet with a large history.
+
+The original report follows for historical context.
+
+---
 
 **Severity:** 🟠 Medium-High — no silent local data loss (verified by
 KI-05), but permanent unsyncable records and a UI dead-end.
@@ -296,6 +432,114 @@ no Room-level FK enforcement.
 - [`FollowUpEntity.kt`](../app/src/main/java/com/project/vortex/callsagent/data/local/entity/FollowUpEntity.kt)
 
 No code change. Status changed from "Pending review" to "Closed".
+
+---
+
+## KI-06 — A Room downgrade silently wiped the device database ✅ CLOSED
+
+**Severity when open:** 🟠 Medium — needed a specific release mistake, but the
+effect was total and silent.
+
+**What it was.** `DatabaseModule` registered
+`fallbackToDestructiveMigration(dropAllTables = true)`. That fallback covers
+every missing migration path, **downgrades included**. Since 1.0.7 Room is not
+a cache: it holds calls, notes and follow-ups that have not been pushed. A
+later build declaring a lower Room version than the one on the tablet (for
+example, rolling a feature back by re-publishing the old schema number) would
+have dropped every table on first open — no error, no trace.
+
+**Resolution (app 1.1.0).** The policy lives in one function,
+`withMigrationPolicy()` (`data/local/db/Migrations.kt`), used by the
+production builder and by `MigrationTest`:
+
+| Situation | Before | Now |
+|---|---|---|
+| Upgrade from Room ≥ 12 | Migrations; wipe if one was missing | Migrations; **crash on open** if one is missing (developer error, data intact) |
+| Upgrade from Room ≤ 11 (builds older than the first hand-written migration) | Wipe + re-hydrate | Same |
+| Downgrade | **Wipe** | **Crash on open**, file untouched |
+
+Why a crash is the safer failure: it is loud (Crashlytics, the app does not
+start), it shows up on the first test device, and it is fully recoverable by
+shipping a corrected build — the un-pushed data is still in the file. A wipe
+is silent and unrecoverable. A "downgrade migration that throws" was
+considered and discarded: it would need one entry per version pair, while
+removing the blanket fallback gives the same result for every pair.
+
+**Rule that follows — applies to every future release:**
+
+> **No build may declare a Room version below 14.** To undo a schema change,
+> ship a new, higher version with a forward migration. Never re-publish an
+> older schema number.
+
+Android already refuses to install an APK with a lower `versionCode` over a
+higher one, so this can only happen through a build that raises `versionCode`
+while lowering the Room version — which is exactly the mistake the rule
+forbids.
+
+**Tests:** `MigrationTest` — downgrade throws and leaves the file (version
+and un-pushed row) intact; a pre-12 database is rebuilt.
+
+---
+
+## KI-07 — Interaction marked `SYNCED` with an outcome the server never received ✅ CLOSED
+
+**Severity when open:** 🔴 High — silent loss of the agent's final outcome;
+pre-existing, made worse by the history sweep (which deletes `SYNCED` rows).
+
+**What it was.** `SyncManager` reads the `PENDING` interactions into memory,
+pushes them, and marked them `SYNCED` by id when the response arrived —
+unconditionally. The first push of a call goes out right at hang-up with the
+placeholder outcome. If the agent saved Post-Call while that request was in
+flight (`PostCallViewModel.save()` → the row becomes `PENDING` again with the
+final outcome and `confirmedByAgent = 1`), the late acknowledgement flipped it
+to `SYNCED`: the final outcome was never pushed, and from 1.1.0 the sweep
+could delete the row.
+
+**Resolution (app 1.1.0).** `InteractionDao.markSyncedIfUnchanged` only marks
+the row if it is still `PENDING` **and** `outcome`, `durationSeconds`,
+`disconnectCause` and `confirmedByAgent` equal what was pushed. A row that
+changed stays `PENDING` and its final version goes out in the next sync (the
+server upserts by `mobileSyncId`). No schema change.
+
+**Checked and not affected:**
+
+- *Notes* — append-only: every save uses a new `mobileSyncId`; no code path
+  rewrites a note after it was read for a push.
+- *Follow-up creations* — the pushed fields (`scheduledAt`, `reason`, …) are
+  never edited after creation; later writes only touch `status`,
+  `completedAt` and `completionSyncStatus`.
+- *Follow-up completions* — a completed row is not completed again (both
+  completion paths require `PENDING`/`EXPIRED`), so the pushed `completedAt`
+  cannot change under the request. See KI-08 for a different, older problem
+  on this table.
+
+**Tests:** `InteractionSyncMarkTest` (real SQL): Post-Call saved mid-push
+stays `PENDING` with the final outcome and survives the sweep.
+
+---
+
+## KI-08 — Agenda pull can overwrite a follow-up completion that was not pushed yet
+
+**Severity:** 🟠 Medium — pre-existing, found while reviewing KI-07. Not
+changed in 1.1.0.
+
+**What happens.** `FollowUpDao.replaceAgenda` upserts the server's agenda with
+`REPLACE`. If the device holds a follow-up it completed locally
+(`status = COMPLETED`, `completionSyncStatus = PENDING`) and the server —
+which has not received that completion — still returns it as active, the
+local row is replaced by the server copy (`PENDING`, both sync columns
+`SYNCED`). The completion is then never pushed and the follow-up reappears in
+the agenda.
+
+**When it can happen.** `SyncManager` always pushes before it pulls, so a
+normal sync is safe. The exposed callers are the ones that pull the agenda
+without pushing first: `AgendaViewModel` refresh and `LoginViewModel.hydrate()`
+(un-pushed rows survive logout).
+
+**Suggested direction.** Make `replaceAgenda` skip rows whose local
+`completionSyncStatus` (or `syncStatus`) is `PENDING` — the same "never
+clobber local un-pushed state" rule hydration already follows with
+`insertIfAbsent`.
 
 ---
 

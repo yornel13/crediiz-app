@@ -38,8 +38,8 @@ android {
         applicationId = "com.project.vortex.callsagent"
         minSdk = 30
         targetSdk = 37
-        versionCode = 11
-        versionName = "1.0.10"
+        versionCode = 12
+        versionName = "1.1.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
@@ -127,6 +127,13 @@ android {
     }
 }
 
+// Room schema export: one JSON per database version under app/schemas
+// (committed). They are the frozen reference a migration test starts from —
+// never edit or delete a published version's file.
+ksp {
+    arg("room.schemaLocation", "$projectDir/schemas")
+}
+
 dependencies {
     // Core Android
     implementation(libs.androidx.core.ktx)
@@ -196,6 +203,8 @@ dependencies {
     // Testing
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)
+    // Real SQLite on the JVM for the Room tests (DAO SQL, purge, migrations).
+    testImplementation(libs.robolectric)
     androidTestImplementation(libs.androidx.junit)
     androidTestImplementation(libs.androidx.espresso.core)
     androidTestImplementation(platform(libs.androidx.compose.bom))

@@ -19,8 +19,14 @@ interface InteractionRepository {
     /** All pending-sync interactions (to be pushed on next sync). */
     suspend fun pendingSync(): List<Interaction>
 
-    /** Mark these interactions as SYNCED after a successful server ack. */
-    suspend fun markSynced(mobileSyncIds: List<String>)
+    /**
+     * Mark as SYNCED the interactions the server acknowledged. [pushed] are
+     * the very instances returned by [pendingSync] that went out in the
+     * request: an interaction that changed on the device since then (the
+     * agent saved Post-Call while the push was in flight) is left PENDING so
+     * its final version is pushed by the next sync instead of being lost.
+     */
+    suspend fun markSynced(pushed: List<Interaction>)
 
     suspend fun countPending(): Int
 

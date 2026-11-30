@@ -13,7 +13,7 @@ import kotlinx.coroutines.flow.Flow
 import java.time.Instant
 
 @Dao
-interface ClientDao {
+interface ClientDao : LocalHistoryPurgeQueries {
 
     @Query("SELECT * FROM clients WHERE status = :status ORDER BY queueOrder ASC")
     fun observeByStatus(status: ClientStatus): Flow<List<ClientEntity>>
@@ -183,43 +183,73 @@ interface ClientDao {
      * in "Recientes" (and openable for a note) until it is truly detached,
      * instead of vanishing the instant its status flips. An empty [clients]
      * (no assignments) clears the table.
+     *
+     * The decisions live in [ClientReconciliationPolicy] (pure, unit-tested);
+     * this method only applies them, atomically:
+     *
+     * 1. **Attempts.** The server's `agentCallAttempts` is stored as-is,
+     *    except for a client that has a call on the device still waiting to
+     *    be pushed: the server count is synthetic — it only reflects
+     *    interactions the backend has ALREADY received — so a pull that races
+     *    ahead of the push (pull-to-refresh, reconnect, the Clients screen's
+     *    init refresh) would bounce the client back to "Sin llamar". For those
+     *    clients only, the count is floored with the local value. A client
+     *    that is new on the device, or whose `cycleStartedAt` changed (admin
+     *    reassignment), always takes the server count: a new cycle restarts
+     *    at 0.
+     * 2. **Departures.** Local clients absent from the set are deleted.
+     * 3. **History sweep.** With the table mirroring the server, one
+     *    set-based pass ([sweepLocalHistory]) removes the already-pushed
+     *    history of clients that are no longer on the device (closes KI-04)
+     *    and the already-pushed history dated before each client's current
+     *    cycle, so an agent who gets a client back sees it clean.
+     *
+     * Rows still waiting to be pushed are never deleted by step 3 (see
+     * [LocalHistoryPurgeQueries]).
      */
     @Transaction
     suspend fun replaceAllAssigned(clients: List<ClientEntity>) {
-        if (clients.isEmpty()) {
-            deleteAll()
-            return
-        }
-        // Floor each incoming `agentCallAttempts` with the value already on the
-        // device. The server count is synthetic — it only reflects interactions
-        // the backend has ALREADY received, so a just-placed call that is still
-        // syncing comes back as 0 and would bounce the client back to "Sin
-        // llamar". A pull can race ahead of the async push (pull-to-refresh,
-        // reconnect, the Clients screen's init refresh), so we cannot trust the
-        // server value to be monotonic in real time. The per-agent count only
-        // ever GROWS for a given agent, so max(server, local) never yields a
-        // wrong value — it just protects the optimistic bump from
-        // [applyInteractionUpdate] until the push lands.
-        val localAttempts = agentCallAttemptsByIds(clients.map { it.id })
-            .associate { it.id to it.agentCallAttempts }
-        val reconciled = clients.map { c ->
-            val local = localAttempts[c.id] ?: 0
-            if (local > c.agentCallAttempts) c.copy(agentCallAttempts = local) else c
-        }
-        upsert(reconciled)
-        deleteNotIn(reconciled.map { it.id })
+        val plan = ClientReconciliationPolicy.reconcile(
+            local = localCycleStates(),
+            incoming = clients,
+            clientIdsWithUnsentCalls = clientIdsWithUnsentCalls().toHashSet(),
+        )
+        if (plan.clientsToUpsert.isNotEmpty()) upsert(plan.clientsToUpsert)
+        plan.departedClientIds.chunked(SQL_ID_CHUNK_SIZE).forEach { deleteByIds(it) }
+        sweepLocalHistory()
     }
 
     /**
-     * Per-agent attempt counts already on the device, keyed by id — the local
-     * floor applied in [replaceAllAssigned] so a server snapshot that predates
-     * the latest call's sync can't reset the queue split.
+     * Write a client document returned by a single-client endpoint
+     * (`agent-status-change`, `quotation`) over the local row, keeping the
+     * columns only the assigned-set pull may change — see
+     * [ClientReconciliationPolicy.carryLocalState]. Read + write share one
+     * transaction so a concurrent [replaceAllAssigned] can't slip in between.
      */
-    @Query("SELECT id, agentCallAttempts FROM clients WHERE id IN (:ids)")
-    suspend fun agentCallAttemptsByIds(ids: List<String>): List<ClientAttemptCount>
+    @Transaction
+    suspend fun upsertServerSnapshot(client: ClientEntity) {
+        upsert(listOf(ClientReconciliationPolicy.carryLocalState(findById(client.id), client)))
+    }
 
-    @Query("DELETE FROM clients WHERE id NOT IN (:ids)")
-    suspend fun deleteNotIn(ids: List<String>)
+    /**
+     * What the device knows about every local client before a pull — the
+     * input of [ClientReconciliationPolicy.reconcile]. Reads the whole table
+     * (no `IN (:ids)`) so it is not bound by SQLite's variable limit.
+     */
+    @Query("SELECT id, agentCallAttempts, cycleStartedAt FROM clients")
+    suspend fun localCycleStates(): List<LocalClientCycleState>
+
+    /**
+     * Clients with at least one interaction the server has not received yet
+     * — the only ones whose local attempt count may outrank the server's in
+     * [replaceAllAssigned].
+     */
+    @Query("SELECT DISTINCT clientId FROM interactions WHERE syncStatus = 'PENDING'")
+    suspend fun clientIdsWithUnsentCalls(): List<String>
+
+    /** Callers must chunk [ids] by [SQL_ID_CHUNK_SIZE]. */
+    @Query("DELETE FROM clients WHERE id IN (:ids)")
+    suspend fun deleteByIds(ids: List<String>)
 
     /**
      * Wipe the whole table — used by logout / fresh-install paths only.
@@ -244,9 +274,9 @@ interface ClientDao {
      * Both counters are bumped because the call was placed BY THIS agent:
      * `callAttempts` (team-wide) and `agentCallAttempts` (per-agent). The
      * per-agent bump is the optimistic local move from "Sin llamar" to "Para
-     * reintentar" before the next sync; the next `replaceAllAssigned` overwrites
-     * both with the server's authoritative values (also `>= 1`), so they stay
-     * consistent.
+     * reintentar" before the next sync. While the call is still un-pushed,
+     * `replaceAllAssigned` keeps this bump (max with the server count); once
+     * it is pushed, the server's authoritative values (also `>= 1`) take over.
      */
     @Query(
         """
@@ -303,9 +333,3 @@ interface ClientDao {
         now: Instant,
     )
 }
-
-/** Projection for [ClientDao.agentCallAttemptsByIds] — id + per-agent attempt count. */
-data class ClientAttemptCount(
-    val id: String,
-    val agentCallAttempts: Int,
-)

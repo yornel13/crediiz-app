@@ -16,4 +16,12 @@ data class Interaction(
     val disconnectCause: String?,
     val deviceCreatedAt: Instant,
     val syncStatus: SyncStatus,
+    /**
+     * Whether the agent confirmed the outcome in Post-Call. Read-only
+     * snapshot of the stored row: `InteractionRepository.save` ignores it
+     * (the flag only moves through `markConfirmed` / `autoConfirmStale`).
+     * It travels with the model so the sync can tell whether the row it
+     * pushed is still the row on the device (`markSynced`).
+     */
+    val confirmedByAgent: Boolean = false,
 )

@@ -151,6 +151,11 @@ class SyncManager @Inject constructor(
                 .forEach { chunk -> add(SyncRequest(completedFollowUps = chunk)) }
         }
 
+        // The exact instances that go out, keyed by id: an interaction is only
+        // marked SYNCED if the row on the device still matches what was pushed
+        // (see [InteractionRepository.markSynced]).
+        val pushedInteractions = interactions.associateBy { it.mobileSyncId }
+
         var syncedInteractions = 0
         var syncedNotes = 0
         var syncedFollowUps = 0
@@ -179,7 +184,7 @@ class SyncManager @Inject constructor(
             val (followUpIds, followUpDups) = extractSyncedAndDuplicateIds(response.followUps)
             val completionIds = extractUpdatedIds(response.completedFollowUps)
 
-            interactionRepo.markSynced(interactionIds)
+            interactionRepo.markSynced(interactionIds.mapNotNull(pushedInteractions::get))
             noteRepo.markSynced(noteIds)
             followUpRepo.markCreationSynced(followUpIds)
             followUpRepo.markCompletionSynced(completionIds)

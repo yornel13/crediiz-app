@@ -28,7 +28,7 @@ interface FollowUpDao {
      *
      * Follow-up rows can become orphaned when the client is removed from
      * the local mirror — i.e. unassigned or hard-deleted in the core
-     * (`replaceAllAssigned`'s `deleteNotIn`). A client that merely turned
+     * (`replaceAllAssigned` drops departed clients). A client that merely turned
      * terminal (CONVERTED/REMOVED) is still assigned, so it stays and its
      * follow-up is not orphaned. `replaceAgenda` keeps the follow-up either
      * way, so the JOIN guards the genuine unassigned/hard-deleted case.

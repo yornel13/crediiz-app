@@ -59,6 +59,9 @@ fun ClientResponse.toEntity(): ClientEntity = ClientEntity(
     uploadBatchId = uploadBatchId,
     createdAt = createdAt.toInstant(),
     updatedAt = updatedAt.toInstant(),
+    // Persistence-only (drives the sync reconciliation, never shown in the UI),
+    // so it is not mapped to the domain model.
+    cycleStartedAt = cycleStartedAt.toInstantOrNull(),
 )
 
 // ─── Entity → Domain ───────────────────────────────────────────────────────
