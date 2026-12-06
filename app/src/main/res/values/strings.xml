@@ -57,6 +57,10 @@
     <string name="precall_relative_overdue">overdue</string>
     <string name="precall_relative_tomorrow">tomorrow</string>
     <string name="precall_activity_call">Call</string>
+    <!-- Call row meta when another agent made the call: duration · author -->
+    <string name="precall_activity_call_meta_author">%1$s · %2$s</string>
+    <!-- Author of another agent's call whose name is unknown (e.g. deleted agent) -->
+    <string name="precall_activity_call_author_unknown">Another agent</string>
     <string name="precall_activity_note">Note</string>
     <string name="precall_activity_note_author_admin">%1$s (Admin)</string>
     <string name="precall_activity_status_change">Status change</string>
@@ -482,6 +486,7 @@
     <string name="reminders_status_done">Done</string>
     <string name="reminders_status_cancelled">Cancelled</string>
     <string name="reminders_status_cancelled_reassigned">Cancelled: client reassigned</string>
+    <string name="reminders_status_cancelled_transferred">Cancelled: client transferred</string>
     <string name="reminders_section_overdue">Overdue</string>
     <string name="reminders_section_today">Today</string>
     <string name="reminders_section_upcoming">Upcoming</string>

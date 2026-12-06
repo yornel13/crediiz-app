@@ -30,6 +30,8 @@ fun InteractionEntity.toDomain(): Interaction = Interaction(
     deviceCreatedAt = deviceCreatedAt,
     syncStatus = syncStatus,
     confirmedByAgent = confirmedByAgent,
+    agentId = agentId,
+    agentName = agentName,
 )
 
 // ─── Entity → SyncDto (outgoing to server) ─────────────────────────────────

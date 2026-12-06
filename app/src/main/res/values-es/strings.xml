@@ -54,6 +54,10 @@
     <string name="precall_relative_overdue">vencido</string>
     <string name="precall_relative_tomorrow">mañana</string>
     <string name="precall_activity_call">Llamada</string>
+    <!-- Call row meta when another agent made the call: duration · author -->
+    <string name="precall_activity_call_meta_author">%1$s · %2$s</string>
+    <!-- Author of another agent's call whose name is unknown (e.g. deleted agent) -->
+    <string name="precall_activity_call_author_unknown">Otro agente</string>
     <string name="precall_activity_note">Nota</string>
     <string name="precall_activity_note_author_admin">%1$s (Admin)</string>
     <string name="precall_activity_status_change">Cambio de estado</string>
@@ -479,6 +483,7 @@
     <string name="reminders_status_done">Hecho</string>
     <string name="reminders_status_cancelled">Cancelado</string>
     <string name="reminders_status_cancelled_reassigned">Cancelado: cliente reasignado</string>
+    <string name="reminders_status_cancelled_transferred">Cancelado: cliente traspasado</string>
     <string name="reminders_section_overdue">Vencidos</string>
     <string name="reminders_section_today">Hoy</string>
     <string name="reminders_section_upcoming">Próximos días</string>

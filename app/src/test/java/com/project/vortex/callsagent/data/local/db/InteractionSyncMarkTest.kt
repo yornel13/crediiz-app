@@ -3,6 +3,7 @@ package com.project.vortex.callsagent.data.local.db
 import android.app.Application
 import com.project.vortex.callsagent.common.enums.CallOutcome
 import com.project.vortex.callsagent.common.enums.SyncStatus
+import com.project.vortex.callsagent.data.local.preferences.AuthPreferences
 import com.project.vortex.callsagent.data.repository.InteractionRepositoryImpl
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -12,6 +13,7 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import java.time.Instant
 
@@ -35,7 +37,7 @@ class InteractionSyncMarkTest {
     @Before
     fun setUp() {
         db = inMemoryAppDatabase()
-        repo = InteractionRepositoryImpl(db.interactionDao())
+        repo = InteractionRepositoryImpl(db.interactionDao(), AuthPreferences(RuntimeEnvironment.getApplication()))
     }
 
     @After

@@ -27,8 +27,17 @@ data class Reminder(
     val cancelledByServer: Boolean
         get() = status == ReminderStatus.CANCELLED && cancelReason != null && cancelReason != CANCEL_REASON_AGENT
 
+    /**
+     * The server cancelled it because the admin transferred the client to
+     * another agent (keeps its cycle) — a [cancelledByServer] case with its
+     * own label, distinct from a reassignment.
+     */
+    val cancelledByTransfer: Boolean
+        get() = status == ReminderStatus.CANCELLED && cancelReason == CANCEL_REASON_CLIENT_TRANSFERRED
+
     companion object {
         const val NOTE_MAX_LENGTH = 500
         const val CANCEL_REASON_AGENT = "AGENT"
+        const val CANCEL_REASON_CLIENT_TRANSFERRED = "CLIENT_TRANSFERRED"
     }
 }

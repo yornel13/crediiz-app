@@ -72,6 +72,10 @@ fun ActivityInteractionDto.toEntityOrNull(): InteractionEntity? {
         // would feed hydrated calls into the Phase 7.5 orphan-call recovery
         // prompt on next app start.
         confirmedByAgent = true,
+        // Author of the call — after a transfer this is often the previous
+        // agent; the timeline labels it.
+        agentId = agentId,
+        agentName = agentName,
     )
 }
 

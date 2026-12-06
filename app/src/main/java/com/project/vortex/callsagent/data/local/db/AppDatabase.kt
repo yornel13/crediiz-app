@@ -34,11 +34,13 @@ import com.project.vortex.callsagent.data.local.entity.ReminderEntity
     // reassignment) — MIGRATION_13_14.
     // v15: `reminders` (RF-02) and `outbound_messages` (WhatsApp opened) —
     // MIGRATION_14_15.
+    // v16: InteractionEntity author (agentId/agentName) — calls inherited
+    // through a client transfer show who made them. MIGRATION_15_16.
     //
-    // RULE: no later build may declare a version below 15 (a downgrade
+    // RULE: no later build may declare a version below 16 (a downgrade
     // crashes on open instead of wiping — see Migrations.kt). The schema of
     // every version is exported to app/schemas and must be committed.
-    version = 15,
+    version = 16,
     exportSchema = true,
 )
 @TypeConverters(Converters::class)

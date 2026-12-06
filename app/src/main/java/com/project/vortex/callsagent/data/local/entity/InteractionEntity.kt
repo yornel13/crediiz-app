@@ -37,4 +37,13 @@ data class InteractionEntity(
      */
     @ColumnInfo(defaultValue = "0")
     val confirmedByAgent: Boolean = false,
+    /**
+     * Who made the call (v16). Stamped from the session for local calls and
+     * taken from the server on hydration, so the timeline can attribute
+     * calls inherited through a client transfer. Display-only mirror: the
+     * push never sends it, the server takes the agent from the JWT. Null on
+     * rows written before v16 until a hydration backfills them.
+     */
+    val agentId: String? = null,
+    val agentName: String? = null,
 )

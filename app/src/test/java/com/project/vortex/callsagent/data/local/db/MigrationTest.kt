@@ -5,6 +5,7 @@ import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import androidx.room.Room
 import org.junit.After
+import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
@@ -20,8 +21,11 @@ import java.io.File
  * Opens real database files with the SHIPPED builder configuration
  * ([withMigrationPolicy]) and checks what happens to the data:
  *
- *  - 13 → 15 (through 14) migrates in place, keeps the un-pushed rows and
- *    yields exactly the schema Room creates for a fresh database;
+ *  - 13 → 16 (through 14 and 15) migrates in place, keeps the un-pushed rows
+ *    and yields exactly the schema Room creates for a fresh database;
+ *  - 14 → 16 (from the exported `14.json`) runs both later steps in place;
+ *  - 15 → 16 (the database of the reminders build, created from the exported
+ *    `app/schemas/…/15.json`) gains the call author columns, empty;
  *  - a downgrade fails loudly and leaves the file untouched (it used to wipe);
  *  - only databases older than the first hand-written migration are rebuilt.
  *
@@ -47,10 +51,10 @@ class MigrationTest {
         listOf(MIGRATED_DB, FRESH_DB).forEach { context.deleteDatabase(it) }
     }
 
-    // ─── 13 → 15 ────────────────────────────────────────────────────────────
+    // ─── 13 → 16 ────────────────────────────────────────────────────────────
 
     @Test
-    fun `13 to 15 keeps every row, including the ones waiting to be pushed`() {
+    fun `13 to 16 keeps every row, including the ones waiting to be pushed`() {
         createV13Database(version = 13) { db ->
             db.execSQL(INSERT_V13_CLIENT)
             db.execSQL(INSERT_PENDING_INTERACTION)
@@ -78,10 +82,12 @@ class MigrationTest {
         // The new tables start empty.
         assertTrue(room.columnValues("reminders", "mobileSyncId").isEmpty())
         assertTrue(room.columnValues("outbound_messages", "mobileSyncId").isEmpty())
+        // Existing calls have no author yet (hydration backfills SYNCED ones).
+        room.assertInteractionAuthorsAreNull()
     }
 
     @Test
-    fun `13 to 15 yields exactly the schema Room creates for a fresh database`() {
+    fun `13 to 16 yields exactly the schema Room creates for a fresh database`() {
         createV13Database(version = 13)
 
         val migrated = openWithShippedPolicy(MIGRATED_DB)
@@ -91,6 +97,59 @@ class MigrationTest {
         assertTrue(migratedSchema.any { it.startsWith("clients.cycleStartedAt|") })
         assertTrue(migratedSchema.any { it.startsWith("reminders.deviceUpdatedAt|") })
         assertTrue(migratedSchema.any { it.startsWith("outbound_messages.openedAt|") })
+        assertTrue(migratedSchema.any { it.startsWith("interactions.agentName|") })
+        assertEquals(describeSchema(fresh), migratedSchema)
+    }
+
+    // ─── 14 → 16 ────────────────────────────────────────────────────────────
+
+    @Test
+    fun `14 to 16 keeps every call and yields the fresh schema`() {
+        createDatabaseFromExportedSchema(version = 14) { db ->
+            db.execSQL(INSERT_V13_CLIENT)
+            db.execSQL(INSERT_PENDING_INTERACTION)
+            db.execSQL(INSERT_SYNCED_INTERACTION)
+        }
+
+        val migrated = openWithShippedPolicy(MIGRATED_DB)
+        val fresh = openWithShippedPolicy(FRESH_DB)
+
+        assertEquals(LATEST_VERSION, migrated.openHelper.readableDatabase.version)
+        assertEquals(listOf("call-1", "call-2"), migrated.interactionIds())
+        assertEquals(listOf("PENDING", "SYNCED"), migrated.columnValues("interactions", "syncStatus"))
+        migrated.assertInteractionAuthorsAreNull()
+        assertTrue(migrated.columnValues("reminders", "mobileSyncId").isEmpty())
+        assertEquals(describeSchema(fresh), describeSchema(migrated))
+    }
+
+    // ─── 15 → 16 ────────────────────────────────────────────────────────────
+
+    @Test
+    fun `15 to 16 adds the call author columns and keeps every call`() {
+        createDatabaseFromExportedSchema(version = 15) { db ->
+            db.execSQL(INSERT_V13_CLIENT)
+            db.execSQL(INSERT_PENDING_INTERACTION)
+            db.execSQL(INSERT_SYNCED_INTERACTION)
+        }
+
+        val room = openWithShippedPolicy(MIGRATED_DB)
+
+        assertEquals(LATEST_VERSION, room.openHelper.readableDatabase.version)
+        assertEquals(listOf("call-1", "call-2"), room.interactionIds())
+        assertEquals(listOf("PENDING", "SYNCED"), room.columnValues("interactions", "syncStatus"))
+        room.assertInteractionAuthorsAreNull()
+    }
+
+    @Test
+    fun `15 to 16 yields exactly the schema Room creates for a fresh database`() {
+        createDatabaseFromExportedSchema(version = 15)
+
+        val migrated = openWithShippedPolicy(MIGRATED_DB)
+        val fresh = openWithShippedPolicy(FRESH_DB)
+
+        val migratedSchema = describeSchema(migrated)
+        assertTrue(migratedSchema.contains("interactions.agentId|TEXT|0|null|0"))
+        assertTrue(migratedSchema.contains("interactions.agentName|TEXT|0|null|0"))
         assertEquals(describeSchema(fresh), migratedSchema)
     }
 
@@ -139,6 +198,47 @@ class MigrationTest {
             ROOM_V13_CREATE_STATEMENTS.forEach(db::execSQL)
             seed(db)
             db.version = version
+        }
+    }
+
+    /**
+     * A database file built from the schema Room exported for [version]
+     * (`app/schemas/…/<version>.json`): its tables, indexes and identity
+     * hash — exactly what a tablet on that build holds.
+     */
+    private fun createDatabaseFromExportedSchema(version: Int, seed: (SQLiteDatabase) -> Unit = {}) {
+        val database = JSONObject(exportedSchemaFile(version).readText()).getJSONObject("database")
+        val entities = database.getJSONArray("entities")
+        openRaw(MIGRATED_DB).use { db ->
+            for (i in 0 until entities.length()) {
+                val entity = entities.getJSONObject(i)
+                val table = entity.getString("tableName")
+                db.execSQL(entity.getString("createSql").replace("\${TABLE_NAME}", table))
+                val indices = entity.optJSONArray("indices") ?: continue
+                for (j in 0 until indices.length()) {
+                    db.execSQL(indices.getJSONObject(j).getString("createSql").replace("\${TABLE_NAME}", table))
+                }
+            }
+            val setup = database.getJSONArray("setupQueries")
+            for (i in 0 until setup.length()) db.execSQL(setup.getString(i))
+            seed(db)
+            db.version = version
+        }
+    }
+
+    /** Unit tests run from the module dir; fall back to the project root. */
+    private fun exportedSchemaFile(version: Int): File =
+        listOf("schemas", "app/schemas")
+            .map { File(it, "${AppDatabase::class.java.name}/$version.json") }
+            .first { it.exists() }
+
+    private fun AppDatabase.assertInteractionAuthorsAreNull() {
+        openHelper.readableDatabase.query("SELECT agentId, agentName FROM interactions").use { cursor ->
+            assertTrue(cursor.count > 0)
+            while (cursor.moveToNext()) {
+                assertTrue(cursor.isNull(0))
+                assertTrue(cursor.isNull(1))
+            }
         }
     }
 
@@ -201,7 +301,7 @@ class MigrationTest {
         const val FRESH_DB = "migration-test-fresh.db"
 
         /** The version `AppDatabase` declares. */
-        const val LATEST_VERSION = 15
+        const val LATEST_VERSION = 16
 
         val EXPECTED_TABLES = listOf(
             "clients",
@@ -225,6 +325,13 @@ class MigrationTest {
                 "syncStatus, confirmedByAgent) " +
                 "VALUES ('call-1', 'client-1', 'OUTBOUND', 1000, 2000, 1, 'NO_SELECTED', NULL, " +
                 "2000, 'PENDING', 0)"
+
+        const val INSERT_SYNCED_INTERACTION =
+            "INSERT INTO interactions (mobileSyncId, clientId, direction, callStartedAt, " +
+                "callEndedAt, durationSeconds, outcome, disconnectCause, deviceCreatedAt, " +
+                "syncStatus, confirmedByAgent) " +
+                "VALUES ('call-2', 'client-1', 'OUTBOUND', 3000, 4000, 1, 'NO_ANSWER', NULL, " +
+                "4000, 'SYNCED', 1)"
 
         const val INSERT_PENDING_NOTE =
             "INSERT INTO notes (mobileSyncId, clientId, interactionMobileSyncId, content, type, " +

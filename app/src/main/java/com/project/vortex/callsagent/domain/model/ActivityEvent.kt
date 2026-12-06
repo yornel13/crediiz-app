@@ -48,8 +48,36 @@ sealed interface ActivityEvent {
         override val agentId: String?,
         val durationSeconds: Int,
         val outcome: CallOutcome,
+        /** Display name of whoever made the call. Null on pre-v16 rows. */
+        val authorName: String? = null,
+        /**
+         * True when the call is known to be from an agent other than the one
+         * logged in — e.g. history inherited through a client transfer.
+         * See [isByOtherAgent].
+         */
+        val byOtherAgent: Boolean = false,
     ) : ActivityEvent {
         override val stableKey: String get() = "call:${occurredAt.toEpochMilli()}:${outcome.name}"
+
+        /**
+         * Author to show in the timeline meta: only for other agents' calls.
+         * The agent's own calls render exactly as before (null = no name).
+         * Another agent's call without a name (e.g. a deleted agent) shows
+         * [unknownAuthorLabel] instead of passing as the agent's own.
+         */
+        fun authorLabel(unknownAuthorLabel: String): String? =
+            if (byOtherAgent) authorName ?: unknownAuthorLabel else null
+
+        companion object {
+            /**
+             * A call counts as someone else's only when both ids are known
+             * and differ. An unknown author (row written before v16 and not
+             * backfilled) or an unknown session is treated as own, so
+             * nothing is mislabelled.
+             */
+            fun isByOtherAgent(callAgentId: String?, currentAgentId: String?): Boolean =
+                callAgentId != null && currentAgentId != null && callAgentId != currentAgentId
+        }
     }
 
     /** An agent-authored or system-generated note — derived from [Note]. */

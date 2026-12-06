@@ -70,8 +70,21 @@ val MIGRATION_14_15 = object : Migration(14, 15) {
     }
 }
 
+/**
+ * v16: author of each call (`interactions.agentId` / `agentName`), so the
+ * timeline can label calls inherited through a client transfer. Nullable
+ * TEXT with no default, like the note author columns of v13. Existing rows
+ * get NULL; the next activity hydration backfills SYNCED ones.
+ */
+val MIGRATION_15_16 = object : Migration(15, 16) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE interactions ADD COLUMN agentId TEXT")
+        db.execSQL("ALTER TABLE interactions ADD COLUMN agentName TEXT")
+    }
+}
+
 /** All migrations, in order — registered through [withMigrationPolicy]. */
-val ALL_MIGRATIONS = arrayOf(MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15)
+val ALL_MIGRATIONS = arrayOf(MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16)
 
 /**
  * First Room version that is reachable through hand-written migrations.

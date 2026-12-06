@@ -41,9 +41,12 @@ class ClientActivityRepositoryImpl @Inject constructor(
             }
 
             // insert-if-absent: PENDING local edits and local-only columns
-            // (confirmedByAgent) are never clobbered. See the DAO KDocs.
-            if (notes.isNotEmpty()) noteDao.insertIfAbsent(notes)
-            if (interactions.isNotEmpty()) interactionDao.insertIfAbsent(interactions)
+            // (confirmedByAgent) are never clobbered. The only change to an
+            // existing row is filling a missing author on SYNCED rows (calls
+            // stored before v16, notes before v13), so inherited history of a
+            // transferred client is attributed. See the DAO KDocs.
+            if (notes.isNotEmpty()) noteDao.mergeFromServer(notes)
+            if (interactions.isNotEmpty()) interactionDao.mergeFromServer(interactions)
         }
     }
 }

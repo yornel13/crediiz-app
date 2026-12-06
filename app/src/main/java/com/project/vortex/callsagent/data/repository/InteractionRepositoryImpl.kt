@@ -5,11 +5,13 @@ import com.project.vortex.callsagent.common.enums.SyncStatus
 import com.project.vortex.callsagent.data.local.db.InteractionDao
 import com.project.vortex.callsagent.data.local.db.PushedInteraction
 import com.project.vortex.callsagent.data.local.entity.InteractionEntity
+import com.project.vortex.callsagent.data.local.preferences.AuthPreferences
 import com.project.vortex.callsagent.data.mapper.toDomain
 import com.project.vortex.callsagent.domain.model.Interaction
 import com.project.vortex.callsagent.domain.repository.InteractionRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import java.time.Instant
@@ -21,13 +23,14 @@ private const val TAG = "InteractionRepository"
 @Singleton
 class InteractionRepositoryImpl @Inject constructor(
     private val dao: InteractionDao,
+    private val authPreferences: AuthPreferences,
 ) : InteractionRepository {
 
     override suspend fun save(interaction: Interaction) = withContext(Dispatchers.IO) {
         // Preserve `confirmedByAgent` if the row already exists — Room's
         // REPLACE strategy would otherwise reset it to the default `false`
         // on a Post-Call re-save, defeating the orphan-recovery flag.
-        val existingConfirmed = dao.findById(interaction.mobileSyncId)?.confirmedByAgent ?: false
+        val existing = dao.findById(interaction.mobileSyncId)
         dao.insert(
             InteractionEntity(
                 mobileSyncId = interaction.mobileSyncId,
@@ -40,7 +43,17 @@ class InteractionRepositoryImpl @Inject constructor(
                 disconnectCause = interaction.disconnectCause,
                 deviceCreatedAt = interaction.deviceCreatedAt,
                 syncStatus = interaction.syncStatus,
-                confirmedByAgent = existingConfirmed,
+                confirmedByAgent = existing?.confirmedByAgent ?: false,
+                // Author stamped HERE — the single choke point for every
+                // call-saving flow — exactly like note authors. A re-save
+                // keeps the original author. Display-only mirror: the push
+                // never sends it, the server takes the agent from the JWT.
+                agentId = interaction.agentId
+                    ?: existing?.agentId
+                    ?: authPreferences.agentIdFlow.first(),
+                agentName = interaction.agentName
+                    ?: existing?.agentName
+                    ?: authPreferences.agentNameFlow.first(),
             ),
         )
     }

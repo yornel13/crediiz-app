@@ -25,6 +25,35 @@ interface InteractionDao {
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insertIfAbsent(interactions: List<InteractionEntity>)
 
+    /**
+     * Fills the author of an already-stored call that has none (rows written
+     * before v16). Only `SYNCED` rows: a `PENDING` row is a local write the
+     * hydration never touches. Returns 1 when filled, 0 otherwise.
+     */
+    @Query(
+        """
+        UPDATE interactions
+        SET agentId = :agentId, agentName = :agentName
+        WHERE mobileSyncId = :mobileSyncId
+          AND syncStatus = 'SYNCED'
+          AND agentName IS NULL
+        """,
+    )
+    suspend fun backfillAuthorIfMissing(mobileSyncId: String, agentId: String?, agentName: String): Int
+
+    /**
+     * Server-hydration merge: [insertIfAbsent] for new rows, then the author
+     * backfill for existing ones — nothing else of an existing row changes.
+     */
+    @Transaction
+    suspend fun mergeFromServer(interactions: List<InteractionEntity>) {
+        insertIfAbsent(interactions)
+        interactions.forEach { call ->
+            val name = call.agentName ?: return@forEach
+            backfillAuthorIfMissing(call.mobileSyncId, call.agentId, name)
+        }
+    }
+
     @Query("SELECT * FROM interactions WHERE syncStatus = :status ORDER BY deviceCreatedAt ASC")
     suspend fun findBySyncStatus(status: SyncStatus): List<InteractionEntity>
 
