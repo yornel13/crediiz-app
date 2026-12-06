@@ -2,7 +2,6 @@ package com.project.vortex.callsagent.presentation.postcall.whatsapp
 
 import com.project.vortex.callsagent.common.util.PhoneNormalizer
 import java.net.URLEncoder
-import java.nio.charset.StandardCharsets
 
 /**
  * Pure helpers to prefill the "client didn't answer" WhatsApp (decision B3).
@@ -17,6 +16,7 @@ object WhatsAppMessage {
 
     private const val CLIENT_PLACEHOLDER = "{cliente}"
     private const val AGENT_PLACEHOLDER = "{agente}"
+    private const val UTF_8 = "UTF-8"
 
     fun fill(template: String, clientName: String, agentName: String): String =
         template.replace(CLIENT_PLACEHOLDER, clientName).replace(AGENT_PLACEHOLDER, agentName)
@@ -24,9 +24,11 @@ object WhatsAppMessage {
     /**
      * `https://wa.me/<international number>?text=<message>`. Handled by
      * WhatsApp and WhatsApp Business alike. `+` must not stay as a space.
+     * Uses the `String` charset overload on purpose: the `Charset` one is
+     * API 33 and minSdk is 30 (it crashed on Android 11-12 tablets).
      */
     fun link(phone: String, message: String): String {
-        val text = URLEncoder.encode(message, StandardCharsets.UTF_8).replace("+", "%20")
+        val text = URLEncoder.encode(message, UTF_8).replace("+", "%20")
         return "https://wa.me/${PhoneNormalizer.normalize(phone)}?text=$text"
     }
 
