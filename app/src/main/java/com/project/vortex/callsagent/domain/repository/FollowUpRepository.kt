@@ -23,6 +23,12 @@ interface FollowUpRepository {
      */
     fun observeNextPendingForClient(clientId: String, now: Instant): Flow<FollowUp?>
 
+    /**
+     * Follow-up that a call placed now is answering: EXPIRED, or PENDING due
+     * up to [until]. Null when the call was not a follow-up call.
+     */
+    suspend fun findDueForClient(clientId: String, until: Instant): FollowUp?
+
     /** Pull the agenda from the server and merge into local DB. */
     suspend fun refreshAgenda(from: String? = null, to: String? = null): Result<Unit>
 

@@ -12,7 +12,22 @@ import androidx.compose.material3.adaptive.layout.PaneExpansionAnchor
 import androidx.compose.material3.adaptive.layout.rememberPaneExpansionState
 import androidx.compose.material3.adaptive.navigation.NavigableListDetailPaneScaffold
 import androidx.compose.material3.adaptive.navigation.rememberListDetailPaneScaffoldNavigator
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.res.stringResource
+import com.project.vortex.callsagent.R
+import com.project.vortex.callsagent.presentation.reminders.RemindersScreen
+import com.project.vortex.callsagent.presentation.reminders.RemindersViewModel
+import com.project.vortex.callsagent.ui.components.ViewPillOption
+import com.project.vortex.callsagent.ui.components.ViewPillSelector
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
@@ -30,12 +45,66 @@ import kotlinx.coroutines.launch
  *   extremes). Tapping a follow-up while the divider sits at
  *   list-full flips to detail-full, matching the Gmail behavior.
  */
-@OptIn(ExperimentalMaterial3AdaptiveApi::class)
 @Composable
 fun AgendaScreen(
     onFollowUpSelected: (String) -> Unit,
     scrollToTopTick: Int = 0,
+    /** Bumped by a reminder notification tap: switches to "Recordatorios". */
+    showRemindersTick: Int = 0,
     viewModel: AgendaViewModel = hiltViewModel(),
+    remindersViewModel: RemindersViewModel = hiltViewModel(),
+) {
+    var view by rememberSaveable { mutableStateOf(AgendaViewKind.FOLLOW_UPS) }
+    // Each tick switches once: re-entering the tab or rotating must keep the
+    // view the agent picked afterwards.
+    var handledRemindersTick by rememberSaveable { mutableIntStateOf(0) }
+    LaunchedEffect(showRemindersTick) {
+        if (showRemindersTick > handledRemindersTick) {
+            handledRemindersTick = showRemindersTick
+            view = AgendaViewKind.REMINDERS
+        }
+    }
+    val agenda by viewModel.agenda.collectAsState()
+    val pendingReminders by remindersViewModel.pendingCount.collectAsState()
+
+    Column(modifier = Modifier.fillMaxSize()) {
+        ViewPillSelector(
+            options = listOf(
+                ViewPillOption(
+                    AgendaViewKind.FOLLOW_UPS,
+                    stringResource(R.string.agenda_view_follow_ups),
+                    agenda.values.sumOf { it.size },
+                ),
+                ViewPillOption(
+                    AgendaViewKind.REMINDERS,
+                    stringResource(R.string.agenda_view_reminders),
+                    pendingReminders,
+                ),
+            ),
+            selected = view,
+            onSelected = { view = it },
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+        )
+        when (view) {
+            AgendaViewKind.FOLLOW_UPS -> FollowUpsAgenda(onFollowUpSelected, scrollToTopTick, viewModel)
+            AgendaViewKind.REMINDERS -> RemindersScreen(
+                onClientSelected = onFollowUpSelected,
+                scrollToTopTick = scrollToTopTick,
+                viewModel = remindersViewModel,
+            )
+        }
+    }
+}
+
+/** Sub-views of the Agenda tab. */
+enum class AgendaViewKind { FOLLOW_UPS, REMINDERS }
+
+@OptIn(ExperimentalMaterial3AdaptiveApi::class)
+@Composable
+private fun FollowUpsAgenda(
+    onFollowUpSelected: (String) -> Unit,
+    scrollToTopTick: Int,
+    viewModel: AgendaViewModel,
 ) {
     if (!WindowSize.isWideWidth) {
         AgendaListPane(

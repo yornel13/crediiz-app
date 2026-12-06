@@ -38,8 +38,8 @@ android {
         applicationId = "com.project.vortex.callsagent"
         minSdk = 30
         targetSdk = 37
-        versionCode = 12
-        versionName = "1.1.0"
+        versionCode = 13
+        versionName = "1.2.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 

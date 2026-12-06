@@ -36,6 +36,13 @@
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
     <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
 
+    <!-- Package visibility (API 30+): needed to know whether WhatsApp is
+         installed before offering the "client didn't answer" message. -->
+    <queries>
+        <package android:name="com.whatsapp" />
+        <package android:name="com.whatsapp.w4b" />
+    </queries>
+
     <application
         android:name=".CallsAgentApp"
         android:allowBackup="true"
@@ -98,6 +105,21 @@
         <!-- SIP call foreground service. type=microphone keeps the
              mic alive when the agent backgrounds the app during a
              call (Android 14+ requirement). -->
+        <!-- Local alerts for follow-ups and reminders (bloque 2 §5). -->
+        <receiver
+            android:name=".data.alerts.AlertReceiver"
+            android:exported="false" />
+        <receiver
+            android:name=".data.alerts.AlertRescheduleReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
+
         <service
             android:name=".service.SipCallForegroundService"
             android:exported="false"

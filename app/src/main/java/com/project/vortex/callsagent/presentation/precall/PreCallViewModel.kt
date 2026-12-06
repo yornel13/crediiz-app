@@ -1,5 +1,7 @@
 package com.project.vortex.callsagent.presentation.precall
 
+import com.project.vortex.callsagent.domain.model.BusinessCalendar
+import com.project.vortex.callsagent.domain.repository.AgentSettingsRepository
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -91,6 +93,7 @@ class PreCallViewModel @AssistedInject constructor(
     private val autoCallOrchestrator: AutoCallOrchestrator,
     settingsPreferences: SettingsPreferences,
     private val callReadinessProvider: CallReadinessProvider,
+    agentSettingsRepository: AgentSettingsRepository,
 ) : ViewModel() {
 
     @AssistedFactory
@@ -504,6 +507,11 @@ class PreCallViewModel @AssistedInject constructor(
      * commitment lined up. Captured once on ViewModel construction —
      * a follow-up scheduled today won't go stale during this session.
      */
+    /** Working hours set by the admin; bounds the schedule sheet. */
+    val businessCalendar: StateFlow<BusinessCalendar> = agentSettingsRepository.settings
+        .map { it.businessCalendar }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), BusinessCalendar.UNRESTRICTED)
+
     val nextFollowUp: StateFlow<FollowUp?> =
         followUpRepository.observeNextPendingForClient(clientId, Instant.now())
             .stateIn(

@@ -50,6 +50,9 @@ class FollowUpRepositoryImpl @Inject constructor(
     override fun observeNextPendingForClient(clientId: String, now: Instant): Flow<FollowUp?> =
         dao.observeNextPendingForClient(clientId, now).map { it?.toDomain() }
 
+    override suspend fun findDueForClient(clientId: String, until: Instant): FollowUp? =
+        withContext(Dispatchers.IO) { dao.findDueForClient(clientId, until)?.toDomain() }
+
     override suspend fun refreshAgenda(from: String?, to: String?): Result<Unit> =
         withContext(Dispatchers.IO) {
             runCatching {

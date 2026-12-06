@@ -443,4 +443,57 @@
     <string name="clientdetail_empty_subtitle">Elige a alguien de la lista de la izquierda para abrir la pantalla de llamada.</string>
     <string name="clients_view_pending">Pendientes</string>
     <string name="clients_view_recent">Recientes</string>
+
+    <!-- Business hours (Fase 2 bloque 2) and WhatsApp when the client doesn't answer -->
+    <string name="schedule_rejection_holiday">Feriado: %1$s. Elige otro día.</string>
+    <string name="schedule_rejection_closed_day">Ese día no hay atención. Elige otro día.</string>
+    <string name="schedule_rejection_outside_hours">Fuera del horario de atención (%1$s a %2$s).</string>
+    <string name="whatsapp_offer_title">Enviar WhatsApp</string>
+    <string name="whatsapp_offer_body">El cliente no contestó el seguimiento. Envíale el mensaje predefinido.</string>
+    <string name="whatsapp_sheet_title">Mensaje por WhatsApp</string>
+    <string name="whatsapp_sheet_message_label">Mensaje</string>
+    <string name="whatsapp_sheet_hint">Se abre WhatsApp con este texto; lo envías desde allí.</string>
+    <string name="whatsapp_not_installed">WhatsApp no está instalado en esta tableta.</string>
+    <string name="whatsapp_open_failed">No se pudo abrir WhatsApp.</string>
+    <string name="whatsapp_open_action">Abrir WhatsApp</string>
+
+    <!-- Reminders (RF-02) -->
+    <string name="agenda_view_follow_ups">Seguimientos</string>
+    <string name="agenda_view_reminders">Recordatorios</string>
+    <string name="reminders_new">Nuevo recordatorio</string>
+    <string name="reminders_new_short">Nuevo</string>
+    <string name="reminders_edit_title">Editar recordatorio</string>
+    <string name="reminders_free_subtitle">Recordatorio personal</string>
+    <string name="reminders_note_label">Qué recordar</string>
+    <string name="reminders_note_placeholder">Ej. Pedir la ficha de pago</string>
+    <string name="reminders_save">Guardar</string>
+    <string name="reminders_edit">Editar</string>
+    <string name="reminders_cancel">Cancelar recordatorio</string>
+    <string name="reminders_cancel_title">¿Cancelar este recordatorio?</string>
+    <string name="reminders_cancel_confirm">Cancelarlo</string>
+    <string name="reminders_keep">Mantener</string>
+    <string name="reminders_mark_done">Marcar como hecho</string>
+    <string name="reminders_reopen">Deshacer hecho</string>
+    <string name="reminders_more_actions">Más acciones</string>
+    <string name="reminders_status_overdue">Vencido</string>
+    <string name="reminders_status_done">Hecho</string>
+    <string name="reminders_status_cancelled">Cancelado</string>
+    <string name="reminders_status_cancelled_reassigned">Cancelado: cliente reasignado</string>
+    <string name="reminders_section_overdue">Vencidos</string>
+    <string name="reminders_section_today">Hoy</string>
+    <string name="reminders_section_upcoming">Próximos días</string>
+    <string name="reminders_empty">No tienes recordatorios pendientes.</string>
+    <string name="reminders_day_empty">Nada para este día.</string>
+    <string name="reminders_add_on_day">Agregar</string>
+    <string name="reminders_prev_month">Mes anterior</string>
+    <string name="reminders_next_month">Mes siguiente</string>
+    <string name="reminders_client_title">Recordatorios</string>
+    <string name="reminders_client_empty">Sin recordatorios pendientes para este cliente.</string>
+
+    <!-- Local alerts (bloque 2) -->
+    <string name="alerts_channel_name">Seguimientos y recordatorios</string>
+    <string name="alerts_channel_description">Avisos a la hora de un seguimiento o recordatorio agendado.</string>
+    <string name="alerts_follow_up_title">Seguimiento: %1$s</string>
+    <string name="alerts_reminder_title">Recordatorio</string>
+    <string name="alerts_reminder_client_title">Recordatorio: %1$s</string>
 </resources>

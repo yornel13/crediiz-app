@@ -365,6 +365,7 @@ class ClientRepositoryAgentStatusChangeTest {
         override suspend fun upsertAll(followUps: List<FollowUpEntity>) = error("not used")
         override fun observeActiveAgenda(): Flow<List<FollowUpEntity>> = flowOf(emptyList())
         override suspend fun findById(id: String): FollowUpEntity? = error("not used")
+        override suspend fun findDueForClient(clientId: String, until: Instant): FollowUpEntity? = error("not used")
         override fun observeNextPendingForClient(
             clientId: String,
             now: Instant,

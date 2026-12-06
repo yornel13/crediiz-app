@@ -1,5 +1,7 @@
 package com.project.vortex.callsagent.presentation.login
 
+import com.project.vortex.callsagent.domain.repository.AgentSettingsRepository
+import com.project.vortex.callsagent.domain.repository.ReminderRepository
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.project.vortex.callsagent.R
@@ -49,6 +51,8 @@ class LoginViewModel @Inject constructor(
     private val authRepository: AuthRepository,
     private val clientRepository: ClientRepository,
     private val followUpRepository: FollowUpRepository,
+    private val reminderRepository: ReminderRepository,
+    private val agentSettingsRepository: AgentSettingsRepository,
     private val loginHydrationState: LoginHydrationState,
     private val deviceInfoProvider: DeviceInfoProvider,
     private val voipRefreshOrchestrator: VoipRefreshOrchestrator,
@@ -192,7 +196,12 @@ class LoginViewModel @Inject constructor(
     private suspend fun hydrate(): Boolean = coroutineScope {
         val clients = async { clientRepository.refreshAssigned() }
         val agenda = async { followUpRepository.refreshAgenda() }
+        // Best effort: the next sync retries them; they never mark data stale.
+        val reminders = async { reminderRepository.refresh() }
+        val settings = async { agentSettingsRepository.refresh() }
         val results = listOf(clients.await(), agenda.await())
+        reminders.await()
+        settings.await()
         results.any { it.isFailure }
     }
 }

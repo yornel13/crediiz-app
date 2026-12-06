@@ -53,6 +53,10 @@ import com.project.vortex.callsagent.presentation.precall.components.AgentStatus
 import com.project.vortex.callsagent.presentation.precall.components.QuotationCard
 import com.project.vortex.callsagent.presentation.precall.components.QuotationSheet
 import com.project.vortex.callsagent.presentation.precall.components.ScheduleFollowUpSheet
+import com.project.vortex.callsagent.presentation.reminders.ClientRemindersSection
+import com.project.vortex.callsagent.presentation.reminders.ReminderClientRef
+import com.project.vortex.callsagent.presentation.reminders.RemindersViewModel
+import com.project.vortex.callsagent.presentation.reminders.rememberReminderEditorController
 import com.project.vortex.callsagent.ui.components.CallReadinessBanner
 
 private val HeroShape = RoundedCornerShape(bottomStart = 32.dp, bottomEnd = 32.dp)
@@ -105,6 +109,7 @@ fun PreCallScreen(
     val pendingAutoCall by viewModel.pendingAutoCall.collectAsStateWithLifecycle()
     val autoCallDelaySeconds by viewModel.autoCallDelaySeconds.collectAsStateWithLifecycle()
     val callReadiness by viewModel.callReadiness.collectAsStateWithLifecycle()
+    val businessCalendar by viewModel.businessCalendar.collectAsStateWithLifecycle()
     val canCall = callReadiness is CallReadiness.Ready
 
     // Single source of truth for "which sheet is open right now". Three
@@ -305,6 +310,7 @@ fun PreCallScreen(
                 ScheduleFollowUpSheet(
                     clientName = client.name,
                     existingFollowUp = nextFollowUp,
+                    calendar = businessCalendar,
                     onDismiss = { activeSheet = ActiveSheet.None },
                     onConfirm = { result ->
                         viewModel.scheduleFollowUp(
@@ -498,6 +504,11 @@ private fun PreCallContent(
         else activity.filterIsInstance<ActivityEvent.NoteEntry>()
     }
 
+    // Reminder editor state lives here, outside the lazy list (see
+    // ClientRemindersSection).
+    val remindersViewModel: RemindersViewModel = hiltViewModel()
+    val reminderEditor = rememberReminderEditorController(remindersViewModel)
+
     LazyColumn(
         contentPadding = PaddingValues(
             bottom = contentPadding.calculateBottomPadding() + 16.dp,
@@ -554,6 +565,19 @@ private fun PreCallContent(
                 onEdit = onRequestQuotation,
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
             )
+        }
+
+        // Reminders of this client (RF-02). Interactive surface only: the
+        // read-only embed during a call keeps the panel short.
+        if (onSaveNote != null) {
+            item("client_reminders") {
+                ClientRemindersSection(
+                    client = ReminderClientRef(client.id, client.name, client.phone),
+                    controller = reminderEditor,
+                    viewModel = remindersViewModel,
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
+                )
+            }
         }
 
         item("activity_header") {
@@ -616,6 +640,7 @@ private fun PreCallContent(
             renderActivityTimeline(visibleActivity)
         }
     }
+    reminderEditor.Dialogs()
 }
 
 // ─── Personal data (collapsible) ──────────────────────────────────────

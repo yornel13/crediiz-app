@@ -1,5 +1,13 @@
 package com.project.vortex.callsagent.presentation.postcall
 
+import com.project.vortex.callsagent.domain.model.AgentSettings
+import com.project.vortex.callsagent.domain.model.BusinessCalendar
+import com.project.vortex.callsagent.domain.repository.AgentSettingsRepository
+import com.project.vortex.callsagent.domain.repository.AuthRepository
+import com.project.vortex.callsagent.domain.repository.OutboundMessageRepository
+import com.project.vortex.callsagent.domain.schedule.BusinessHoursPolicy
+import com.project.vortex.callsagent.domain.schedule.ScheduleRejection
+import com.project.vortex.callsagent.presentation.postcall.whatsapp.WhatsAppMessage
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -82,7 +90,43 @@ data class PostCallUiState(
      * decide keep-vs-supersede.
      */
     val existingFollowUp: FollowUp? = null,
+
+    /** Working hours set by the admin; bound the follow-up picker. */
+    val businessCalendar: BusinessCalendar = BusinessCalendar.UNRESTRICTED,
+
+    /**
+     * Follow-up this call was answering (EXPIRED or due today), read on
+     * open. Non-null makes it a "follow-up call": the WhatsApp offer
+     * applies (decision B3).
+     */
+    val dueFollowUpMobileSyncId: String? = null,
+
+    /** WhatsApp text with the client and agent already filled in. */
+    val whatsAppDraft: String = "",
 ) {
+    /** Follow-up call that went unanswered: offer the preset WhatsApp. */
+    val canOfferWhatsApp: Boolean
+        get() = dueFollowUpMobileSyncId != null &&
+            (selectedOutcome == CallOutcome.NO_ANSWER || selectedOutcome == CallOutcome.BUSY)
+
+    /**
+     * Why the chosen moment is outside the business calendar. Keeping the
+     * pre-filled schedule untouched is never rejected: it was valid when it
+     * was set and the agent is only re-confirming it.
+     */
+    val followUpRejection: ScheduleRejection?
+        get() {
+            if (selectedOutcome?.schedulesFollowUp != true) return null
+            val date = followUpDate ?: return null
+            if (isKeepingExistingSchedule()) return null
+            return BusinessHoursPolicy.rejection(businessCalendar, date, followUpTime)
+        }
+
+    private fun isKeepingExistingSchedule(): Boolean {
+        val existing = existingFollowUp?.scheduledAt?.atZone(BusinessConfig.BUSINESS_TIMEZONE) ?: return false
+        return existing.toLocalDate() == followUpDate && existing.toLocalTime() == followUpTime
+    }
+
     val showFollowUpForm: Boolean
         get() = selectedOutcome?.schedulesFollowUp == true
 
@@ -110,7 +154,8 @@ data class PostCallUiState(
             return if (selectedOutcome.schedulesFollowUp) {
                 followUpDate != null &&
                     followUpTime != null &&
-                    isFollowUpInFuture()
+                    isFollowUpInFuture() &&
+                    followUpRejection == null
             } else true
         }
 
@@ -155,6 +200,9 @@ class PostCallViewModel @Inject constructor(
     private val followUpRepository: FollowUpRepository,
     private val syncScheduler: SyncScheduler,
     private val autoCallOrchestrator: AutoCallOrchestrator,
+    private val agentSettingsRepository: AgentSettingsRepository,
+    private val outboundMessageRepository: OutboundMessageRepository,
+    private val authRepository: AuthRepository,
 ) : ViewModel() {
 
     val autoCallSession = autoCallOrchestrator.session
@@ -208,6 +256,22 @@ class PostCallViewModel @Inject constructor(
 
     fun onFollowUpTimeChange(time: LocalTime) =
         _uiState.update { it.copy(followUpTime = time) }
+
+    fun onWhatsAppDraftChange(text: String) = _uiState.update { it.copy(whatsAppDraft = text) }
+
+    /** The agent opened WhatsApp: record it for the admin (decision B2). */
+    fun onWhatsAppOpened() {
+        val state = _uiState.value
+        viewModelScope.launch {
+            runCatching {
+                outboundMessageRepository.recordWhatsAppOpened(
+                    clientId = clientId,
+                    templateKey = AgentSettings.TEMPLATE_FOLLOW_UP_NO_ANSWER,
+                    followUpMobileSyncId = state.dueFollowUpMobileSyncId,
+                )
+            }
+        }
+    }
 
     fun save() {
         val state = _uiState.value
@@ -448,12 +512,31 @@ class PostCallViewModel @Inject constructor(
                 ?.scheduledAt
                 ?.atZone(BusinessConfig.BUSINESS_TIMEZONE)
 
+            // Settings and the due follow-up are best-effort: without them the
+            // screen still saves, only without hours/WhatsApp help.
+            val settings = runCatching { agentSettingsRepository.settings.first() }
+                .getOrDefault(AgentSettings.DEFAULT)
+            val endOfToday = LocalDate.now(BusinessConfig.BUSINESS_TIMEZONE).plusDays(1)
+                .atStartOfDay(BusinessConfig.BUSINESS_TIMEZONE).toInstant()
+            val dueFollowUp = runCatching { followUpRepository.findDueForClient(clientId, endOfToday) }
+                .getOrNull()
+            val agentName = runCatching { authRepository.agentNameFlow().first() }.getOrNull()
+            val template = settings.messageTemplates[AgentSettings.TEMPLATE_FOLLOW_UP_NO_ANSWER]
+                ?: WhatsAppMessage.DEFAULT_FOLLOW_UP_NO_ANSWER
+
             _uiState.update {
                 it.copy(
                     isLoading = false,
                     client = client,
                     interaction = interaction,
                     existingFollowUp = existingFollowUp,
+                    businessCalendar = settings.businessCalendar,
+                    dueFollowUpMobileSyncId = dueFollowUp?.mobileSyncId,
+                    whatsAppDraft = WhatsAppMessage.fill(
+                        template = template,
+                        clientName = client.name,
+                        agentName = WhatsAppMessage.displayAgentName(agentName),
+                    ),
                     followUpDate = prefill?.toLocalDate(),
                     followUpTime = prefill?.toLocalTime(),
                     // Prefilled outcome wins over the placeholder stored in the

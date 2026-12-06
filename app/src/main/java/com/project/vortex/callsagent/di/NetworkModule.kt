@@ -1,9 +1,11 @@
 package com.project.vortex.callsagent.di
 
 import com.project.vortex.callsagent.BuildConfig
+import com.project.vortex.callsagent.data.remote.api.AgentSettingsApi
 import com.project.vortex.callsagent.data.remote.api.AuthApi
 import com.project.vortex.callsagent.data.remote.api.ClientsApi
 import com.project.vortex.callsagent.data.remote.api.FollowUpsApi
+import com.project.vortex.callsagent.data.remote.api.RemindersApi
 import com.project.vortex.callsagent.data.remote.api.SyncApi
 import com.project.vortex.callsagent.data.remote.api.VoipAccountsApi
 import com.project.vortex.callsagent.data.remote.interceptor.AppVersionInterceptor
@@ -100,4 +102,11 @@ object NetworkModule {
     @Provides @Singleton
     fun provideVoipAccountsApi(retrofit: Retrofit): VoipAccountsApi =
         retrofit.create(VoipAccountsApi::class.java)
+
+    @Provides @Singleton
+    fun provideRemindersApi(retrofit: Retrofit): RemindersApi = retrofit.create(RemindersApi::class.java)
+
+    @Provides @Singleton
+    fun provideAgentSettingsApi(retrofit: Retrofit): AgentSettingsApi =
+        retrofit.create(AgentSettingsApi::class.java)
 }

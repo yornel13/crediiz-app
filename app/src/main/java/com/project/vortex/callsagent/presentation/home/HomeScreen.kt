@@ -1,5 +1,6 @@
 package com.project.vortex.callsagent.presentation.home
 
+import com.project.vortex.callsagent.presentation.navigation.AlertTarget
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -39,6 +40,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -112,6 +114,7 @@ fun HomeScreen(
 
     var clientsScrollToTopTick by remember { mutableIntStateOf(0) }
     var agendaScrollToTopTick by remember { mutableIntStateOf(0) }
+    var agendaShowRemindersTick by remember { mutableIntStateOf(0) }
 
     val isWide = WindowSize.isWideWidth
     // NOTE: the rail/drawer toggle was removed. The side navigation
@@ -139,6 +142,21 @@ fun HomeScreen(
         }
     }
 
+    // A tapped alert notification: client-tied → open the client;
+    // free reminder → Agenda, "Recordatorios" view.
+    val alertTarget by viewModel.alertTarget.collectAsState()
+    LaunchedEffect(alertTarget) {
+        when (val target = alertTarget) {
+            is AlertTarget.Client -> onClientSelected(target.clientId)
+            AlertTarget.Reminders -> {
+                if (currentRoute != HomeTabs.AGENDA) onTabClick(HomeTabs.AGENDA)
+                agendaShowRemindersTick++
+            }
+            null -> return@LaunchedEffect
+        }
+        viewModel.consumeAlertTarget()
+    }
+
     if (!isWide) {
         // Compact: bottom navigation (legacy behavior, never seen in
         // production since Crediiz distributes tablets — kept for
@@ -156,6 +174,7 @@ fun HomeScreen(
             onClientSelected = onClientSelected,
             clientsScrollToTopTick = clientsScrollToTopTick,
             agendaScrollToTopTick = agendaScrollToTopTick,
+            agendaShowRemindersTick = agendaShowRemindersTick,
             onLogout = onLogout,
         )
         return
@@ -228,6 +247,7 @@ fun HomeScreen(
                 onClientSelected = onClientSelected,
                 clientsScrollToTopTick = clientsScrollToTopTick,
                 agendaScrollToTopTick = agendaScrollToTopTick,
+                agendaShowRemindersTick = agendaShowRemindersTick,
                 onLogout = onLogout,
             )
         }
@@ -253,6 +273,7 @@ private fun CompactScaffold(
     onClientSelected: (String) -> Unit,
     clientsScrollToTopTick: Int,
     agendaScrollToTopTick: Int,
+    agendaShowRemindersTick: Int,
     onLogout: () -> Unit,
 ) {
     Scaffold(
@@ -287,6 +308,7 @@ private fun CompactScaffold(
                 onClientSelected = onClientSelected,
                 clientsScrollToTopTick = clientsScrollToTopTick,
                 agendaScrollToTopTick = agendaScrollToTopTick,
+                agendaShowRemindersTick = agendaShowRemindersTick,
                 onLogout = onLogout,
             )
         }
@@ -334,6 +356,7 @@ private fun InnerNavHost(
     onClientSelected: (String) -> Unit,
     clientsScrollToTopTick: Int,
     agendaScrollToTopTick: Int,
+    agendaShowRemindersTick: Int,
     onLogout: () -> Unit,
 ) {
     NavHost(
@@ -354,6 +377,7 @@ private fun InnerNavHost(
             AgendaScreen(
                 onFollowUpSelected = onClientSelected,
                 scrollToTopTick = agendaScrollToTopTick,
+                showRemindersTick = agendaShowRemindersTick,
             )
         }
         composable(HomeTabs.SETTINGS) {

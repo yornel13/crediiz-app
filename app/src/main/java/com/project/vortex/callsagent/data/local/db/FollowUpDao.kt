@@ -101,6 +101,22 @@ interface FollowUpDao {
     )
     fun observeNextPendingForClient(clientId: String, now: Instant): Flow<FollowUpEntity?>
 
+    /**
+     * The follow-up a call to [clientId] is answering: an EXPIRED one or a
+     * PENDING one due up to [until] (end of today, business clock). Latest
+     * first. Read on PostCall open, before the save auto-closes it.
+     */
+    @Query(
+        """
+        SELECT * FROM follow_ups
+        WHERE clientId = :clientId
+          AND (status = 'EXPIRED' OR (status = 'PENDING' AND scheduledAt <= :until))
+        ORDER BY scheduledAt DESC
+        LIMIT 1
+        """,
+    )
+    suspend fun findDueForClient(clientId: String, until: Instant): FollowUpEntity?
+
     @Query("SELECT * FROM follow_ups WHERE syncStatus = :status")
     suspend fun findBySyncStatus(status: SyncStatus): List<FollowUpEntity>
 

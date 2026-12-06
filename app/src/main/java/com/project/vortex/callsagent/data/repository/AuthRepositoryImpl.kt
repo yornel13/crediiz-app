@@ -1,5 +1,6 @@
 package com.project.vortex.callsagent.data.repository
 
+import com.project.vortex.callsagent.data.alerts.LocalAlertScheduler
 import com.project.vortex.callsagent.common.util.JwtDecoder
 import com.project.vortex.callsagent.data.device.DeviceInfo
 import com.project.vortex.callsagent.data.error.ErrorMapper
@@ -32,6 +33,7 @@ class AuthRepositoryImpl @Inject constructor(
     private val voipAccountRepository: VoipAccountRepository,
     private val voipRefreshOrchestrator: VoipRefreshOrchestrator,
     private val syncScheduler: SyncScheduler,
+    private val localAlertScheduler: LocalAlertScheduler,
     private val errorMapper: ErrorMapper,
 ) : AuthRepository {
 
@@ -71,6 +73,7 @@ class AuthRepositoryImpl @Inject constructor(
             val newAgentId = payload.subject
             if (deviceOwnerPreferences.currentOwner() != newAgentId) {
                 syncScheduler.cancelAll()
+                localAlertScheduler.cancelAll()
                 database.clearAllTables()
                 deviceOwnerPreferences.setOwner(newAgentId)
             }

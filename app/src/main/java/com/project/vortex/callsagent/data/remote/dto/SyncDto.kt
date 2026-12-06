@@ -12,6 +12,8 @@ data class SyncRequest(
     val notes: List<SyncNoteDto>? = null,
     val followUps: List<SyncFollowUpDto>? = null,
     val completedFollowUps: List<SyncCompletedFollowUpDto>? = null,
+    val reminders: List<SyncReminderDto>? = null,
+    val outboundMessages: List<SyncOutboundMessageDto>? = null,
 )
 
 @JsonClass(generateAdapter = true)
@@ -58,6 +60,29 @@ data class SyncCompletedFollowUpDto(
     val completedAt: String,         // ISO-8601
 )
 
+/** Full state of a reminder; the server keeps the newest `deviceUpdatedAt`. */
+@JsonClass(generateAdapter = true)
+data class SyncReminderDto(
+    val mobileSyncId: String,
+    val clientId: String?,
+    val note: String,
+    val scheduledAt: String,         // ISO-8601
+    val status: String,              // ReminderStatus
+    val doneAt: String?,
+    val deviceCreatedAt: String,
+    val deviceUpdatedAt: String,
+)
+
+@JsonClass(generateAdapter = true)
+data class SyncOutboundMessageDto(
+    val mobileSyncId: String,
+    val clientId: String,
+    val channel: String,
+    val templateKey: String?,
+    val followUpMobileSyncId: String?,
+    val openedAt: String,            // ISO-8601
+)
+
 // ──────────────────────────────────────────────────────────────────────────────
 // Response payloads
 // ──────────────────────────────────────────────────────────────────────────────
@@ -68,6 +93,9 @@ data class SyncResponse(
     val notes: SyncCategoryResult,
     val followUps: SyncCategoryResult,
     val completedFollowUps: SyncCompletedCategoryResult,
+    /** Absent on a backend older than bloque 2: nothing was pushed then. */
+    val reminders: SyncCategoryResult? = null,
+    val outboundMessages: SyncCategoryResult? = null,
 )
 
 @JsonClass(generateAdapter = true)

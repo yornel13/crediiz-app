@@ -20,13 +20,13 @@ import java.io.File
  * Opens real database files with the SHIPPED builder configuration
  * ([withMigrationPolicy]) and checks what happens to the data:
  *
- *  - 13 → 14 migrates in place, keeps the un-pushed rows and yields exactly
- *    the schema Room creates for a fresh v14 database;
+ *  - 13 → 15 (through 14) migrates in place, keeps the un-pushed rows and
+ *    yields exactly the schema Room creates for a fresh database;
  *  - a downgrade fails loudly and leaves the file untouched (it used to wipe);
  *  - only databases older than the first hand-written migration are rebuilt.
  *
  * On top of the explicit schema comparison, Room itself validates the
- * migrated schema against the v14 entities when it opens the file and throws
+ * migrated schema against the current entities when it opens the file and throws
  * "Migration didn't properly handle…" on any mismatch.
  */
 @RunWith(RobolectricTestRunner::class)
@@ -47,10 +47,10 @@ class MigrationTest {
         listOf(MIGRATED_DB, FRESH_DB).forEach { context.deleteDatabase(it) }
     }
 
-    // ─── 13 → 14 ────────────────────────────────────────────────────────────
+    // ─── 13 → 15 ────────────────────────────────────────────────────────────
 
     @Test
-    fun `13 to 14 keeps every row, including the ones waiting to be pushed`() {
+    fun `13 to 15 keeps every row, including the ones waiting to be pushed`() {
         createV13Database(version = 13) { db ->
             db.execSQL(INSERT_V13_CLIENT)
             db.execSQL(INSERT_PENDING_INTERACTION)
@@ -60,7 +60,7 @@ class MigrationTest {
 
         val room = openWithShippedPolicy(MIGRATED_DB)
 
-        assertEquals(14, room.openHelper.readableDatabase.version)
+        assertEquals(LATEST_VERSION, room.openHelper.readableDatabase.version)
         assertEquals(listOf("client-1"), room.clientIds())
         assertEquals(listOf("call-1"), room.interactionIds())
         assertEquals(listOf("note-1"), room.noteIds())
@@ -75,10 +75,13 @@ class MigrationTest {
                 assertTrue(cursor.isNull(0))
                 assertEquals(3, cursor.getInt(1))
             }
+        // The new tables start empty.
+        assertTrue(room.columnValues("reminders", "mobileSyncId").isEmpty())
+        assertTrue(room.columnValues("outbound_messages", "mobileSyncId").isEmpty())
     }
 
     @Test
-    fun `13 to 14 yields exactly the schema Room creates for a fresh v14 database`() {
+    fun `13 to 15 yields exactly the schema Room creates for a fresh database`() {
         createV13Database(version = 13)
 
         val migrated = openWithShippedPolicy(MIGRATED_DB)
@@ -86,6 +89,8 @@ class MigrationTest {
 
         val migratedSchema = describeSchema(migrated)
         assertTrue(migratedSchema.any { it.startsWith("clients.cycleStartedAt|") })
+        assertTrue(migratedSchema.any { it.startsWith("reminders.deviceUpdatedAt|") })
+        assertTrue(migratedSchema.any { it.startsWith("outbound_messages.openedAt|") })
         assertEquals(describeSchema(fresh), migratedSchema)
     }
 
@@ -94,7 +99,7 @@ class MigrationTest {
     @Test
     fun `a downgrade crashes on open instead of wiping the database`() {
         // A tablet that already ran a later schema version than this build.
-        createV13Database(version = 15) { db -> db.execSQL(INSERT_PENDING_INTERACTION) }
+        createV13Database(version = LATEST_VERSION + 1) { db -> db.execSQL(INSERT_PENDING_INTERACTION) }
 
         val room = buildWithShippedPolicy(MIGRATED_DB)
         assertThrows(IllegalStateException::class.java) { room.openHelper.writableDatabase }
@@ -102,7 +107,7 @@ class MigrationTest {
 
         // The file is intact: same version, the un-pushed row still there.
         openRaw(MIGRATED_DB).use { db ->
-            assertEquals(15, db.version)
+            assertEquals(LATEST_VERSION + 1, db.version)
             db.rawQuery("SELECT mobileSyncId, syncStatus FROM interactions", null).use { cursor ->
                 assertTrue(cursor.moveToFirst())
                 assertEquals("call-1", cursor.getString(0))
@@ -121,7 +126,7 @@ class MigrationTest {
 
         val room = openWithShippedPolicy(MIGRATED_DB)
 
-        assertEquals(14, room.openHelper.readableDatabase.version)
+        assertEquals(LATEST_VERSION, room.openHelper.readableDatabase.version)
         assertTrue(room.interactionIds().isEmpty())
         assertEquals(describeSchema(openWithShippedPolicy(FRESH_DB)), describeSchema(room))
     }
@@ -195,6 +200,9 @@ class MigrationTest {
         const val MIGRATED_DB = "migration-test.db"
         const val FRESH_DB = "migration-test-fresh.db"
 
+        /** The version `AppDatabase` declares. */
+        const val LATEST_VERSION = 15
+
         val EXPECTED_TABLES = listOf(
             "clients",
             "follow_ups",
@@ -202,6 +210,8 @@ class MigrationTest {
             "local_agent_status_changes",
             "missed_calls",
             "notes",
+            "outbound_messages",
+            "reminders",
         )
 
         const val INSERT_V13_CLIENT =
