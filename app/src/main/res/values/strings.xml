@@ -487,6 +487,7 @@
     <string name="reminders_status_cancelled">Cancelled</string>
     <string name="reminders_status_cancelled_reassigned">Cancelled: client reassigned</string>
     <string name="reminders_status_cancelled_transferred">Cancelled: client transferred</string>
+    <string name="reminders_status_cancelled_removed">Cancelled: client removed</string>
     <string name="reminders_section_overdue">Overdue</string>
     <string name="reminders_section_today">Today</string>
     <string name="reminders_section_upcoming">Upcoming</string>

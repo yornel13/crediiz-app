@@ -41,6 +41,7 @@ class ClientRepositoryRefreshAssignedTest {
         dao = dao,
         statusChangeDao = unused(),
         followUpDao = unused(),
+        reminderDao = unused(),
         errorMapper = ErrorMapper(Moshi.Builder().build(), TelemetryLogger()),
     )
 

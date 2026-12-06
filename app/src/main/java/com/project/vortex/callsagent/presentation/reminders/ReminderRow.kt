@@ -165,6 +165,7 @@ fun ReminderRow(
 @Composable
 private fun statusLabel(reminder: Reminder, overdue: Boolean): String? = when {
     reminder.cancelledByTransfer -> stringResource(R.string.reminders_status_cancelled_transferred)
+    reminder.cancelledByRemoval -> stringResource(R.string.reminders_status_cancelled_removed)
     reminder.cancelledByServer -> stringResource(R.string.reminders_status_cancelled_reassigned)
     reminder.status == ReminderStatus.CANCELLED -> stringResource(R.string.reminders_status_cancelled)
     reminder.status == ReminderStatus.DONE -> stringResource(R.string.reminders_status_done)

@@ -23,7 +23,7 @@ data class Reminder(
     /** PENDING whose time already passed. Never stored: derived against [now]. */
     fun isOverdue(now: Instant): Boolean = status == ReminderStatus.PENDING && scheduledAt.isBefore(now)
 
-    /** The server cancelled it because the agent lost the client. */
+    /** The server cancelled it (the agent lost the client, or it became REMOVED). */
     val cancelledByServer: Boolean
         get() = status == ReminderStatus.CANCELLED && cancelReason != null && cancelReason != CANCEL_REASON_AGENT
 
@@ -35,9 +35,17 @@ data class Reminder(
     val cancelledByTransfer: Boolean
         get() = status == ReminderStatus.CANCELLED && cancelReason == CANCEL_REASON_CLIENT_TRANSFERRED
 
+    /**
+     * The server cancelled it because the client became REMOVED (Desistido) —
+     * a [cancelledByServer] case with its own label.
+     */
+    val cancelledByRemoval: Boolean
+        get() = status == ReminderStatus.CANCELLED && cancelReason == CANCEL_REASON_CLIENT_REMOVED
+
     companion object {
         const val NOTE_MAX_LENGTH = 500
         const val CANCEL_REASON_AGENT = "AGENT"
         const val CANCEL_REASON_CLIENT_TRANSFERRED = "CLIENT_TRANSFERRED"
+        const val CANCEL_REASON_CLIENT_REMOVED = "CLIENT_REMOVED"
     }
 }

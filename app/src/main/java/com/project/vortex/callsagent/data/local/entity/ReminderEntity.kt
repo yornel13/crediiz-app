@@ -11,7 +11,8 @@ import java.time.Instant
  * tied to a client. The device owns it: every change bumps
  * [deviceUpdatedAt] and the full state is pushed again (last write wins on
  * the server). The server may cancel it on its own when the agent loses the
- * client ([cancelReason] `CLIENT_REASSIGNED` / `CLIENT_UNASSIGNED`).
+ * client ([cancelReason] `CLIENT_REASSIGNED` / `CLIENT_UNASSIGNED` /
+ * `CLIENT_TRANSFERRED`) or when the client becomes REMOVED (`CLIENT_REMOVED`).
  */
 @Entity(tableName = "reminders")
 data class ReminderEntity(
@@ -25,7 +26,7 @@ data class ReminderEntity(
     val status: ReminderStatus,
     val doneAt: Instant?,
     val cancelledAt: Instant?,
-    /** `AGENT`, `CLIENT_REASSIGNED` or `CLIENT_UNASSIGNED`. */
+    /** `AGENT`, `CLIENT_REASSIGNED`, `CLIENT_UNASSIGNED`, `CLIENT_TRANSFERRED` or `CLIENT_REMOVED`. */
     val cancelReason: String?,
     val deviceCreatedAt: Instant,
     val deviceUpdatedAt: Instant,

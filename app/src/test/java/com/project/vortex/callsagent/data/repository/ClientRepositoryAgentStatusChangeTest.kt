@@ -9,9 +9,11 @@ import com.project.vortex.callsagent.data.error.ErrorMapper
 import com.project.vortex.callsagent.data.local.db.FollowUpDao
 import com.project.vortex.callsagent.data.local.db.InMemoryClientDao
 import com.project.vortex.callsagent.data.local.db.LocalAgentStatusChangeDao
+import com.project.vortex.callsagent.data.local.db.ReminderDao
 import com.project.vortex.callsagent.data.local.entity.ClientEntity
 import com.project.vortex.callsagent.data.local.entity.FollowUpEntity
 import com.project.vortex.callsagent.data.local.entity.LocalAgentStatusChangeEntity
+import com.project.vortex.callsagent.data.local.entity.ReminderEntity
 import com.project.vortex.callsagent.data.remote.api.ClientsApi
 import com.project.vortex.callsagent.data.remote.dto.AgentStatusChangeDto
 import com.project.vortex.callsagent.data.remote.dto.ApiEnvelope
@@ -58,10 +60,11 @@ class ClientRepositoryAgentStatusChangeTest {
     private val dao = FakeClientDao()
     private val statusChangeDao = FakeLocalAgentStatusChangeDao()
     private val followUpDao = FakeFollowUpDao()
+    private val reminderDao = FakeReminderDao()
     private val api = FakeClientsApi()
 
     private val repo: ClientRepositoryImpl
-        get() = ClientRepositoryImpl(api, dao, statusChangeDao, followUpDao, mapper)
+        get() = ClientRepositoryImpl(api, dao, statusChangeDao, followUpDao, reminderDao, mapper)
 
     @Test
     fun `CLIENT_REASON_REQUIRED problem+json maps to ReasonRequired and writes nothing`() = runBlocking {
@@ -191,6 +194,24 @@ class ClientRepositoryAgentStatusChangeTest {
         // The server cancelled the client's follow-ups; the local mirror
         // must do the same so the agenda converges without waiting a pull.
         assertEquals(listOf(CLIENT_ID), followUpDao.cancelledFor)
+        // ...and so are its pending reminders (server cascade CLIENT_REMOVED).
+        assertEquals(listOf(CLIENT_ID), reminderDao.cancelledFor)
+    }
+
+    @Test
+    fun `a status change that does not enter REMOVED leaves reminders alone`() = runBlocking {
+        dao.existing = clientEntity(ClientStatus.INTERESTED)
+        api.nextAgentStatusChangeError = null // success
+
+        val result = repo.agentStatusChange(
+            clientId = CLIENT_ID,
+            toStatus = ClientStatus.CONVERTED,
+            removalReason = null,
+            reason = null,
+        )
+
+        assertTrue(result is OperationResult.Success)
+        assertTrue(reminderDao.cancelledFor.isEmpty())
     }
 
     @Test
@@ -209,6 +230,7 @@ class ClientRepositoryAgentStatusChangeTest {
         // INTERESTED is the one status where live follow-ups make sense —
         // the backend keeps them, so the local mirror must too.
         assertTrue(followUpDao.cancelledFor.isEmpty())
+        assertTrue(reminderDao.cancelledFor.isEmpty())
     }
 
     // ─── Fixtures ───────────────────────────────────────────────────────────
@@ -385,6 +407,28 @@ class ClientRepositoryAgentStatusChangeTest {
         override suspend fun markPendingCompletedForClient(clientId: String, asOf: Instant): Int =
             error("not used")
         override suspend fun deletePending() = error("not used")
+    }
+
+    /** Records the REMOVED-mirror cancellations; everything else is unused here. */
+    private class FakeReminderDao : ReminderDao {
+        val cancelledFor = mutableListOf<String>()
+
+        override suspend fun cancelPendingForRemovedClient(clientId: String, now: Instant): Int {
+            cancelledFor += clientId
+            return 1
+        }
+
+        override suspend fun upsert(reminder: ReminderEntity) = error("not used")
+        override suspend fun insertIfAbsent(reminders: List<ReminderEntity>) = error("not used")
+        override suspend fun findById(id: String): ReminderEntity? = error("not used")
+        override fun observeAll(): Flow<List<ReminderEntity>> = flowOf(emptyList())
+        override fun observeForClient(clientId: String): Flow<List<ReminderEntity>> = flowOf(emptyList())
+        override fun observePending(): Flow<List<ReminderEntity>> = flowOf(emptyList())
+        override suspend fun findPendingSync(): List<ReminderEntity> = error("not used")
+        override fun observeCountPending(): Flow<Int> = flowOf(0)
+        override suspend fun markSyncedIfUnchanged(id: String, pushedUpdatedAt: Instant): Int =
+            error("not used")
+        override suspend fun deleteSynced() = error("not used")
     }
 
     private fun buildHttpException(code: Int, body: String): HttpException {

@@ -36,6 +36,25 @@ interface ReminderDao {
     @Query("SELECT * FROM reminders WHERE syncStatus = 'PENDING'")
     suspend fun findPendingSync(): List<ReminderEntity>
 
+    /**
+     * Local mirror of the server cascade when the client becomes REMOVED
+     * (Desistido): every PENDING reminder of the client is cancelled with
+     * `CLIENT_REMOVED`, so its alarm goes away at once. Rows the server
+     * already has stay SYNCED (the server cancelled them too); a row still
+     * waiting to be pushed gets a newer [ReminderEntity.deviceUpdatedAt] so
+     * the push carries the cancellation instead of a live reminder.
+     */
+    @Query(
+        """
+        UPDATE reminders
+        SET status = 'CANCELLED', cancelReason = 'CLIENT_REMOVED', cancelledAt = :now,
+            doneAt = NULL,
+            deviceUpdatedAt = CASE WHEN syncStatus = 'PENDING' THEN :now ELSE deviceUpdatedAt END
+        WHERE clientId = :clientId AND status = 'PENDING'
+        """,
+    )
+    suspend fun cancelPendingForRemovedClient(clientId: String, now: Instant): Int
+
     @Query("SELECT COUNT(*) FROM reminders WHERE syncStatus = 'PENDING'")
     fun observeCountPending(): Flow<Int>
 

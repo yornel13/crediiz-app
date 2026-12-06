@@ -7,6 +7,7 @@ import com.project.vortex.callsagent.common.enums.RemovalReason
 import com.project.vortex.callsagent.data.local.db.ClientDao
 import com.project.vortex.callsagent.data.local.db.FollowUpDao
 import com.project.vortex.callsagent.data.local.db.LocalAgentStatusChangeDao
+import com.project.vortex.callsagent.data.local.db.ReminderDao
 import com.project.vortex.callsagent.data.local.entity.LocalAgentStatusChangeEntity
 import com.project.vortex.callsagent.data.mapper.toDomain
 import com.project.vortex.callsagent.data.mapper.toEntity
@@ -48,6 +49,7 @@ class ClientRepositoryImpl @Inject constructor(
     private val dao: ClientDao,
     private val statusChangeDao: LocalAgentStatusChangeDao,
     private val followUpDao: FollowUpDao,
+    private val reminderDao: ReminderDao,
     private val errorMapper: ErrorMapper,
 ) : ClientRepository {
 
@@ -184,6 +186,12 @@ class ClientRepositoryImpl @Inject constructor(
             // linger in the agenda until the next /follow-ups/agenda pull.
             if (entity.status != ClientStatus.INTERESTED) {
                 followUpDao.cancelActiveForClient(clientId)
+            }
+            // Same mirror for reminders: entering REMOVED cancels every
+            // pending reminder of the client on the server, so its alarm
+            // must go away now, not on the next pull.
+            if (entity.status == ClientStatus.REMOVED && fromStatus != ClientStatus.REMOVED) {
+                reminderDao.cancelPendingForRemovedClient(clientId, Instant.now())
             }
 
             // Record the action for the Recientes feed only when it
