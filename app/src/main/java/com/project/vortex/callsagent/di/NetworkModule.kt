@@ -1,11 +1,14 @@
 package com.project.vortex.callsagent.di
 
 import com.project.vortex.callsagent.BuildConfig
+import com.project.vortex.callsagent.data.remote.api.AgentSettingsApi
 import com.project.vortex.callsagent.data.remote.api.AuthApi
 import com.project.vortex.callsagent.data.remote.api.ClientsApi
 import com.project.vortex.callsagent.data.remote.api.FollowUpsApi
+import com.project.vortex.callsagent.data.remote.api.RemindersApi
 import com.project.vortex.callsagent.data.remote.api.SyncApi
 import com.project.vortex.callsagent.data.remote.api.VoipAccountsApi
+import com.project.vortex.callsagent.data.remote.interceptor.AppVersionInterceptor
 import com.project.vortex.callsagent.data.remote.interceptor.AuthInterceptor
 import com.project.vortex.callsagent.data.remote.interceptor.SessionInvalidationInterceptor
 import com.squareup.moshi.Moshi
@@ -36,7 +39,16 @@ object NetworkModule {
 
     @Provides
     @Singleton
+    fun provideAppVersionInterceptor(): AppVersionInterceptor =
+        AppVersionInterceptor(
+            versionCode = BuildConfig.VERSION_CODE,
+            versionName = BuildConfig.VERSION_NAME,
+        )
+
+    @Provides
+    @Singleton
     fun provideOkHttpClient(
+        appVersionInterceptor: AppVersionInterceptor,
         authInterceptor: AuthInterceptor,
         sessionInvalidationInterceptor: SessionInvalidationInterceptor,
     ): OkHttpClient {
@@ -53,6 +65,10 @@ object NetworkModule {
             // the request goes out; SessionInvalidationInterceptor inspects
             // the response AFTER it comes back. Both run on the application
             // chain so they see the final request/response pair.
+            // AppVersionInterceptor only adds headers, so its position is
+            // irrelevant to the other two; it goes first to cover every
+            // request, login included.
+            .addInterceptor(appVersionInterceptor)
             .addInterceptor(authInterceptor)
             .addInterceptor(sessionInvalidationInterceptor)
             .addInterceptor(logger)
@@ -86,4 +102,11 @@ object NetworkModule {
     @Provides @Singleton
     fun provideVoipAccountsApi(retrofit: Retrofit): VoipAccountsApi =
         retrofit.create(VoipAccountsApi::class.java)
+
+    @Provides @Singleton
+    fun provideRemindersApi(retrofit: Retrofit): RemindersApi = retrofit.create(RemindersApi::class.java)
+
+    @Provides @Singleton
+    fun provideAgentSettingsApi(retrofit: Retrofit): AgentSettingsApi =
+        retrofit.create(AgentSettingsApi::class.java)
 }

@@ -4,6 +4,8 @@ import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
+import androidx.room.Transaction
+import com.project.vortex.callsagent.common.enums.CallOutcome
 import com.project.vortex.callsagent.common.enums.SyncStatus
 import com.project.vortex.callsagent.data.local.entity.InteractionEntity
 import java.time.Instant
@@ -22,6 +24,35 @@ interface InteractionDao {
      */
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insertIfAbsent(interactions: List<InteractionEntity>)
+
+    /**
+     * Fills the author of an already-stored call that has none (rows written
+     * before v16). Only `SYNCED` rows: a `PENDING` row is a local write the
+     * hydration never touches. Returns 1 when filled, 0 otherwise.
+     */
+    @Query(
+        """
+        UPDATE interactions
+        SET agentId = :agentId, agentName = :agentName
+        WHERE mobileSyncId = :mobileSyncId
+          AND syncStatus = 'SYNCED'
+          AND agentName IS NULL
+        """,
+    )
+    suspend fun backfillAuthorIfMissing(mobileSyncId: String, agentId: String?, agentName: String): Int
+
+    /**
+     * Server-hydration merge: [insertIfAbsent] for new rows, then the author
+     * backfill for existing ones — nothing else of an existing row changes.
+     */
+    @Transaction
+    suspend fun mergeFromServer(interactions: List<InteractionEntity>) {
+        insertIfAbsent(interactions)
+        interactions.forEach { call ->
+            val name = call.agentName ?: return@forEach
+            backfillAuthorIfMissing(call.mobileSyncId, call.agentId, name)
+        }
+    }
 
     @Query("SELECT * FROM interactions WHERE syncStatus = :status ORDER BY deviceCreatedAt ASC")
     suspend fun findBySyncStatus(status: SyncStatus): List<InteractionEntity>
@@ -42,8 +73,58 @@ interface InteractionDao {
     @Query("SELECT * FROM interactions WHERE clientId = :clientId ORDER BY callStartedAt DESC")
     fun observeByClient(clientId: String): kotlinx.coroutines.flow.Flow<List<InteractionEntity>>
 
-    @Query("UPDATE interactions SET syncStatus = :status WHERE mobileSyncId IN (:ids)")
-    suspend fun markSyncStatus(ids: List<String>, status: SyncStatus)
+    /**
+     * Mark one interaction `SYNCED` **only if it is still the row that was
+     * pushed**. Returns 1 when marked, 0 when the row changed (or is gone).
+     *
+     * The outbox reads `PENDING` rows into memory, pushes them and marks them
+     * afterwards — with the network call in between. If Post-Call re-saves
+     * the row meanwhile (final outcome, `PENDING` again, `confirmedByAgent`
+     * set), an unconditional mark would flag as `SYNCED` an outcome the
+     * server never received: it would never be pushed and the history sweep
+     * could then delete it. Comparing the mutable pushed columns — plus
+     * `confirmedByAgent`, the marker of a Post-Call save — leaves such a row
+     * `PENDING`, so the next sync pushes the final version (the server
+     * upserts by `mobileSyncId`).
+     *
+     * `IS` (not `=`) for `disconnectCause`: it is nullable and `NULL = NULL`
+     * is not true in SQL.
+     */
+    @Query(
+        """
+        UPDATE interactions
+        SET syncStatus = 'SYNCED'
+        WHERE mobileSyncId = :mobileSyncId
+          AND syncStatus = 'PENDING'
+          AND outcome = :outcome
+          AND durationSeconds = :durationSeconds
+          AND disconnectCause IS :disconnectCause
+          AND confirmedByAgent = :confirmedByAgent
+        """,
+    )
+    suspend fun markSyncedIfUnchanged(
+        mobileSyncId: String,
+        outcome: CallOutcome,
+        durationSeconds: Int,
+        disconnectCause: String?,
+        confirmedByAgent: Boolean,
+    ): Int
+
+    /**
+     * [markSyncedIfUnchanged] for a pushed batch, in one transaction.
+     * Returns how many rows were actually marked.
+     */
+    @Transaction
+    suspend fun markPushedAsSynced(pushed: List<PushedInteraction>): Int =
+        pushed.sumOf {
+            markSyncedIfUnchanged(
+                mobileSyncId = it.mobileSyncId,
+                outcome = it.outcome,
+                durationSeconds = it.durationSeconds,
+                disconnectCause = it.disconnectCause,
+                confirmedByAgent = it.confirmedByAgent,
+            )
+        }
 
     /**
      * Most recent interaction the agent never confirmed via Post-Call,
@@ -77,3 +158,15 @@ interface InteractionDao {
     )
     suspend fun autoConfirmStale(before: Instant): Int
 }
+
+/**
+ * The state an interaction had when it was read for a push — what
+ * [InteractionDao.markPushedAsSynced] compares the current row against.
+ */
+data class PushedInteraction(
+    val mobileSyncId: String,
+    val outcome: CallOutcome,
+    val durationSeconds: Int,
+    val disconnectCause: String?,
+    val confirmedByAgent: Boolean,
+)

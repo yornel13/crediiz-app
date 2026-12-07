@@ -28,7 +28,7 @@ interface FollowUpDao {
      *
      * Follow-up rows can become orphaned when the client is removed from
      * the local mirror — i.e. unassigned or hard-deleted in the core
-     * (`replaceAllAssigned`'s `deleteNotIn`). A client that merely turned
+     * (`replaceAllAssigned` drops departed clients). A client that merely turned
      * terminal (CONVERTED/REMOVED) is still assigned, so it stays and its
      * follow-up is not orphaned. `replaceAgenda` keeps the follow-up either
      * way, so the JOIN guards the genuine unassigned/hard-deleted case.
@@ -100,6 +100,22 @@ interface FollowUpDao {
         """,
     )
     fun observeNextPendingForClient(clientId: String, now: Instant): Flow<FollowUpEntity?>
+
+    /**
+     * The follow-up a call to [clientId] is answering: an EXPIRED one or a
+     * PENDING one due up to [until] (end of today, business clock). Latest
+     * first. Read on PostCall open, before the save auto-closes it.
+     */
+    @Query(
+        """
+        SELECT * FROM follow_ups
+        WHERE clientId = :clientId
+          AND (status = 'EXPIRED' OR (status = 'PENDING' AND scheduledAt <= :until))
+        ORDER BY scheduledAt DESC
+        LIMIT 1
+        """,
+    )
+    suspend fun findDueForClient(clientId: String, until: Instant): FollowUpEntity?
 
     @Query("SELECT * FROM follow_ups WHERE syncStatus = :status")
     suspend fun findBySyncStatus(status: SyncStatus): List<FollowUpEntity>

@@ -2,7 +2,6 @@ package com.project.vortex.callsagent.di
 
 import android.content.Context
 import androidx.room.Room
-import com.project.vortex.callsagent.data.local.db.ALL_MIGRATIONS
 import com.project.vortex.callsagent.data.local.db.AppDatabase
 import com.project.vortex.callsagent.data.local.db.ClientDao
 import com.project.vortex.callsagent.data.local.db.FollowUpDao
@@ -10,6 +9,9 @@ import com.project.vortex.callsagent.data.local.db.InteractionDao
 import com.project.vortex.callsagent.data.local.db.LocalAgentStatusChangeDao
 import com.project.vortex.callsagent.data.local.db.MissedCallDao
 import com.project.vortex.callsagent.data.local.db.NoteDao
+import com.project.vortex.callsagent.data.local.db.OutboundMessageDao
+import com.project.vortex.callsagent.data.local.db.ReminderDao
+import com.project.vortex.callsagent.data.local.db.withMigrationPolicy
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -29,14 +31,9 @@ object DatabaseModule {
             AppDatabase::class.java,
             AppDatabase.DATABASE_NAME,
         )
-            // Forward schema changes ship hand-written migrations (see
-            // Migrations.kt): since the identity-keyed-wipe model, Room
-            // holds un-synced PENDING rows across logouts, so destroying
-            // it on a version bump would lose field data. The destructive
-            // fallback remains ONLY as a last resort for downgrades or a
-            // missing-migration bug — never as the upgrade strategy.
-            .addMigrations(*ALL_MIGRATIONS)
-            .fallbackToDestructiveMigration(dropAllTables = true)
+            // Migrations + what happens when no path exists (never a silent
+            // wipe of un-pushed rows) — see [withMigrationPolicy].
+            .withMigrationPolicy()
             .build()
 
     @Provides fun provideClientDao(db: AppDatabase): ClientDao = db.clientDao()
@@ -44,6 +41,9 @@ object DatabaseModule {
     @Provides fun provideNoteDao(db: AppDatabase): NoteDao = db.noteDao()
     @Provides fun provideFollowUpDao(db: AppDatabase): FollowUpDao = db.followUpDao()
     @Provides fun provideMissedCallDao(db: AppDatabase): MissedCallDao = db.missedCallDao()
+    @Provides fun provideReminderDao(db: AppDatabase): ReminderDao = db.reminderDao()
+    @Provides
+    fun provideOutboundMessageDao(db: AppDatabase): OutboundMessageDao = db.outboundMessageDao()
     @Provides
     fun provideLocalAgentStatusChangeDao(db: AppDatabase): LocalAgentStatusChangeDao =
         db.localAgentStatusChangeDao()

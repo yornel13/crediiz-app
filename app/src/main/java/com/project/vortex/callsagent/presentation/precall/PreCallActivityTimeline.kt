@@ -288,16 +288,19 @@ private fun statusChangeSourceLabel(
  *   [Phone-icon avatar][Llamada · 2:34]                  [HOY/AYER, h:mm a]
  *                       [Human description of outcome]
  *
- * The title is the literal "Llamada" — we explicitly DON'T show
- * "Sistema" anymore because (a) agentId isn't tracked locally, so the
- * old label was a placeholder, and (b) the icon already communicates
- * the type, making a generic author redundant.
+ * The title is the literal "Llamada". Another agent's call (history
+ * inherited through a client transfer) adds its author to the meta
+ * ("Llamada · 2m 34s · Ana"); the agent's own calls carry no name, as
+ * before — see [ActivityEvent.Call.authorLabel].
  */
 @Composable
 private fun CallActivityRow(event: ActivityEvent.Call, modifier: Modifier) {
+    val duration = formatDuration(event.durationSeconds)
     ActivityRowPlain(
         title = stringResource(R.string.precall_activity_call),
-        meta = formatDuration(event.durationSeconds),
+        meta = event.authorLabel(stringResource(R.string.precall_activity_call_author_unknown))
+            ?.let { stringResource(R.string.precall_activity_call_meta_author, duration, it) }
+            ?: duration,
         timestamp = formatActivityTimestamp(event.occurredAt),
         // Use the centralized [CallOutcome.label] helper so the call
         // log speaks the same 13-value vocabulary as the rest of the

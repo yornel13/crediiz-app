@@ -1,12 +1,18 @@
 package com.project.vortex.callsagent.presentation.precall.components
 
+import com.project.vortex.callsagent.domain.model.BusinessCalendar
+import com.project.vortex.callsagent.domain.schedule.BusinessHoursPolicy
+import com.project.vortex.callsagent.ui.components.ScheduleDateDialog
+import com.project.vortex.callsagent.ui.components.ScheduleTimeDialog
+import com.project.vortex.callsagent.ui.components.scheduleDateFormatter
+import com.project.vortex.callsagent.ui.components.scheduleRejectionText
+import com.project.vortex.callsagent.ui.components.scheduleTimeFormatter
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -21,8 +27,6 @@ import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Button
-import androidx.compose.material3.DatePicker
-import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -31,10 +35,6 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.TimePicker
-import androidx.compose.material3.rememberDatePickerState
-import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -47,15 +47,12 @@ import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
 import com.project.vortex.callsagent.R
 import com.project.vortex.callsagent.common.BusinessConfig
 import com.project.vortex.callsagent.domain.model.FollowUp
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
-import java.time.ZoneId
-import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 
 /**
@@ -90,6 +87,8 @@ data class ScheduleFollowUpResult(
 fun ScheduleFollowUpSheet(
     clientName: String,
     existingFollowUp: FollowUp?,
+    /** Working hours: days off are not selectable and times outside block Confirm. */
+    calendar: BusinessCalendar,
     onDismiss: () -> Unit,
     onConfirm: (ScheduleFollowUpResult) -> Unit,
 ) {
@@ -111,9 +110,13 @@ fun ScheduleFollowUpSheet(
         else d.atTime(t).atZone(BusinessConfig.BUSINESS_TIMEZONE)
             .toInstant().isAfter(Instant.now())
     }
+    val rejection = remember(selectedDate, selectedTime, calendar) {
+        selectedDate?.let { BusinessHoursPolicy.rejection(calendar, it, selectedTime) }
+    }
     val canConfirm = selectedDate != null &&
         selectedTime != null &&
         isFuture &&
+        rejection == null &&
         replaceAcknowledged
 
     FullHeightBottomSheet(onDismissRequest = onDismiss) {
@@ -162,7 +165,7 @@ fun ScheduleFollowUpSheet(
                     PickerButton(
                         icon = Icons.Filled.CalendarMonth,
                         label = stringResource(R.string.schedule_date_label),
-                        value = selectedDate?.format(dateFormatter())
+                        value = selectedDate?.format(scheduleDateFormatter())
                             ?: stringResource(R.string.schedule_picker_choose),
                         onClick = { showDatePicker = true },
                         modifier = Modifier.weight(1f),
@@ -170,7 +173,7 @@ fun ScheduleFollowUpSheet(
                     PickerButton(
                         icon = Icons.Filled.Schedule,
                         label = stringResource(R.string.schedule_time_label),
-                        value = selectedTime?.format(timeFormatter())
+                        value = selectedTime?.format(scheduleTimeFormatter())
                             ?: stringResource(R.string.schedule_picker_choose),
                         onClick = { showTimePicker = true },
                         modifier = Modifier.weight(1f),
@@ -179,6 +182,13 @@ fun ScheduleFollowUpSheet(
                 if (selectedDate != null && selectedTime != null && !isFuture) {
                     Text(
                         text = stringResource(R.string.schedule_future_date_error),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+                rejection?.let {
+                    Text(
+                        text = scheduleRejectionText(it),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.error,
                     )
@@ -256,83 +266,29 @@ fun ScheduleFollowUpSheet(
         }
     }
 
-    // ─── DatePicker dialog ──────────────────────────────────────────
     if (showDatePicker) {
-        val today = LocalDate.now().atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
-        val initial = selectedDate?.atStartOfDay(ZoneOffset.UTC)?.toInstant()?.toEpochMilli()
-            ?: today
-        val state = rememberDatePickerState(
-            initialSelectedDateMillis = initial,
-            selectableDates = object : androidx.compose.material3.SelectableDates {
-                override fun isSelectableDate(utcTimeMillis: Long): Boolean =
-                    utcTimeMillis >= today
+        ScheduleDateDialog(
+            initialDate = selectedDate,
+            onDismiss = { showDatePicker = false },
+            onConfirm = {
+                selectedDate = it
+                showDatePicker = false
             },
+            isSelectable = { BusinessHoursPolicy.isOpenDay(calendar, it) },
         )
-        DatePickerDialog(
-            onDismissRequest = { showDatePicker = false },
-            confirmButton = {
-                TextButton(onClick = {
-                    state.selectedDateMillis?.let { millis ->
-                        // DatePicker returns UTC midnight — read it back in UTC
-                        // and let the local-time picker fill in the hour. Using
-                        // systemDefault() here would shift the date by one day
-                        // for negative-offset timezones.
-                        selectedDate = Instant.ofEpochMilli(millis)
-                            .atZone(ZoneOffset.UTC)
-                            .toLocalDate()
-                    }
-                    showDatePicker = false
-                }) { Text(stringResource(R.string.common_ok)) }
-            },
-            dismissButton = {
-                TextButton(onClick = { showDatePicker = false }) {
-                    Text(stringResource(R.string.common_cancel))
-                }
-            },
-        ) {
-            DatePicker(state = state)
-        }
     }
-
-    // ─── TimePicker dialog ──────────────────────────────────────────
     if (showTimePicker) {
-        val now = LocalTime.now()
-        val state = rememberTimePickerState(
-            initialHour = selectedTime?.hour ?: now.hour,
-            initialMinute = selectedTime?.minute ?: now.minute,
-            is24Hour = false,
+        ScheduleTimeDialog(
+            initialTime = selectedTime ?: BusinessHoursPolicy.hoursOf(
+                calendar,
+                selectedDate ?: LocalDate.now(BusinessConfig.BUSINESS_TIMEZONE),
+            )?.open ?: LocalTime.now(BusinessConfig.BUSINESS_TIMEZONE),
+            onDismiss = { showTimePicker = false },
+            onConfirm = {
+                selectedTime = it
+                showTimePicker = false
+            },
         )
-        // A centered Dialog (like the date picker) instead of a bottom
-        // sheet: the analog clock is tall, and inside a sheet the Cancel/OK
-        // row got pushed off-screen / under the nav bar on tablets. A dialog
-        // floats centered with its actions always visible.
-        Dialog(onDismissRequest = { showTimePicker = false }) {
-            Surface(
-                shape = RoundedCornerShape(28.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerHigh,
-            ) {
-                Column(
-                    modifier = Modifier.padding(24.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(16.dp),
-                ) {
-                    TimePicker(state = state)
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.End,
-                    ) {
-                        OutlinedButton(onClick = { showTimePicker = false }) {
-                            Text(stringResource(R.string.common_cancel))
-                        }
-                        Spacer(Modifier.width(12.dp))
-                        Button(onClick = {
-                            selectedTime = LocalTime.of(state.hour, state.minute)
-                            showTimePicker = false
-                        }) { Text(stringResource(R.string.common_ok)) }
-                    }
-                }
-            }
-        }
     }
 }
 
@@ -435,14 +391,5 @@ private fun PickerButton(
         }
     }
 }
-
-// Built per-call with the process locale so weekday/month names and
-// AM/PM follow the language chosen at runtime (Activities are recreated
-// on language change — see ui/locale/LocaleContext).
-private fun dateFormatter(): DateTimeFormatter =
-    DateTimeFormatter.ofPattern("EEE d MMM", java.util.Locale.getDefault())
-
-private fun timeFormatter(): DateTimeFormatter =
-    DateTimeFormatter.ofPattern("h:mm a", java.util.Locale.getDefault())
 
 private const val MAX_REASON_CHARS = 200

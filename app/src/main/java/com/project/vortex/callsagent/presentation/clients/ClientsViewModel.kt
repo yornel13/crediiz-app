@@ -11,6 +11,8 @@ import com.project.vortex.callsagent.data.sync.SyncScheduler
 import com.project.vortex.callsagent.domain.model.AgentStatusChangeLocal
 import com.project.vortex.callsagent.domain.model.Client
 import com.project.vortex.callsagent.domain.model.MissedCall
+import com.project.vortex.callsagent.domain.repository.OutboundMessageRepository
+import com.project.vortex.callsagent.domain.repository.ReminderRepository
 import com.project.vortex.callsagent.domain.repository.ClientRepository
 import com.project.vortex.callsagent.domain.repository.FollowUpRepository
 import com.project.vortex.callsagent.domain.repository.InteractionRepository
@@ -50,6 +52,8 @@ class ClientsViewModel @Inject constructor(
     private val interactionRepository: InteractionRepository,
     private val noteRepository: NoteRepository,
     private val followUpRepository: FollowUpRepository,
+    private val reminderRepository: ReminderRepository,
+    private val outboundMessageRepository: OutboundMessageRepository,
     private val autoCallOrchestrator: AutoCallOrchestrator,
     private val syncScheduler: SyncScheduler,
     private val connectivityObserver: ConnectivityObserver,
@@ -76,7 +80,9 @@ class ClientsViewModel @Inject constructor(
         interactionRepository.observePendingCount(),
         noteRepository.observePendingCount(),
         followUpRepository.observePendingCount(),
-    ) { i, n, f -> i + n + f }
+        reminderRepository.observePendingCount(),
+        outboundMessageRepository.observePendingCount(),
+    ) { i, n, f, r, o -> i + n + f + r + o }
 
     val syncIndicator: StateFlow<SyncIndicatorState> = combine(
         pendingCount,

@@ -7,6 +7,7 @@ import com.project.vortex.callsagent.common.enums.ClientStatus
 import com.project.vortex.callsagent.common.enums.FollowUpStatus
 import com.project.vortex.callsagent.common.enums.MissedCallReason
 import com.project.vortex.callsagent.common.enums.QuotationValidation
+import com.project.vortex.callsagent.common.enums.ReminderStatus
 import com.project.vortex.callsagent.common.enums.RemovalReason
 import com.project.vortex.callsagent.common.enums.NoteType
 import com.project.vortex.callsagent.common.enums.SyncStatus
@@ -61,6 +62,12 @@ class Converters {
     // defensive parse in FollowUpMapper.
     @TypeConverter fun stringToFollowUpStatus(v: String): FollowUpStatus =
         runCatching { FollowUpStatus.valueOf(v) }.getOrDefault(FollowUpStatus.PENDING)
+
+    // ─── ReminderStatus ↔ String ──────────────────────────────────────────────
+    @TypeConverter fun reminderStatusToString(v: ReminderStatus): String = v.name
+    // Unknown value (a newer build or backend) reads as PENDING: never crash a read.
+    @TypeConverter fun stringToReminderStatus(v: String): ReminderStatus =
+        runCatching { ReminderStatus.valueOf(v) }.getOrDefault(ReminderStatus.PENDING)
 
     // ─── NoteType ↔ String ────────────────────────────────────────────────────
     @TypeConverter fun noteTypeToString(v: NoteType): String = v.name

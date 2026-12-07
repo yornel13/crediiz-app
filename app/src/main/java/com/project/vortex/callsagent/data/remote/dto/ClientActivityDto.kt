@@ -40,6 +40,11 @@ data class ActivityInteractionDto(
     val mobileSyncId: String,
     val clientId: String,
     val agentId: String?,
+    /**
+     * Display name of the agent who made the call, resolved server-side.
+     * Defaulted so older backends that do not send it still deserialize.
+     */
+    val agentName: String? = null,
     val direction: String?,
     val callStartedAt: String?,   // ISO-8601
     val callEndedAt: String?,     // ISO-8601

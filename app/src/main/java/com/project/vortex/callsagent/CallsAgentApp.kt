@@ -4,6 +4,7 @@ import android.app.Application
 import android.content.Intent
 import androidx.hilt.work.HiltWorkerFactory
 import androidx.work.Configuration
+import com.project.vortex.callsagent.data.alerts.LocalAlertScheduler
 import com.project.vortex.callsagent.data.crash.CrashContextReporter
 import com.project.vortex.callsagent.data.sync.ConnectivityObserver
 import com.project.vortex.callsagent.data.sync.SyncScheduler
@@ -40,6 +41,7 @@ class CallsAgentApp : Application(), Configuration.Provider {
     @Inject lateinit var callController: CallController
     @Inject lateinit var registrationWatchdog: RegistrationWatchdog
     @Inject lateinit var crashContextReporter: CrashContextReporter
+    @Inject lateinit var localAlertScheduler: LocalAlertScheduler
 
     private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
@@ -58,6 +60,8 @@ class CallsAgentApp : Application(), Configuration.Provider {
         registrationWatchdog.start(appScope)
         // Attach agent id + SIP state to crash reports for remote diagnosis.
         crashContextReporter.start(appScope)
+        // One alarm per pending follow-up / reminder, kept in step with Room.
+        localAlertScheduler.start(appScope)
     }
 
     /**

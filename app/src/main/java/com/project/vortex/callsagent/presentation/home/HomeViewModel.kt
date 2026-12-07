@@ -1,5 +1,7 @@
 package com.project.vortex.callsagent.presentation.home
 
+import com.project.vortex.callsagent.presentation.navigation.AlertNavigationRequests
+import com.project.vortex.callsagent.presentation.navigation.AlertTarget
 import androidx.lifecycle.ViewModel
 import com.project.vortex.callsagent.data.sync.LoginHydrationState
 import com.project.vortex.callsagent.domain.call.CallReadiness
@@ -12,7 +14,13 @@ import javax.inject.Inject
 class HomeViewModel @Inject constructor(
     private val loginHydrationState: LoginHydrationState,
     private val callReadinessProvider: CallReadinessProvider,
+    private val alertNavigationRequests: AlertNavigationRequests,
 ) : ViewModel() {
+
+    /** Target of a tapped alert notification, until [consumeAlertTarget]. */
+    val alertTarget: StateFlow<AlertTarget?> = alertNavigationRequests.pending
+
+    fun consumeAlertTarget() = alertNavigationRequests.consume()
 
     val isStaleData: StateFlow<Boolean> = loginHydrationState.isStale
 

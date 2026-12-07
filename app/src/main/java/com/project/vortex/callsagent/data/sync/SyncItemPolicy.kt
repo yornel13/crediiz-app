@@ -35,12 +35,28 @@ object SyncItemPolicy {
      *   For interactions the server has ALREADY stored the call (the upsert
      *   runs before the client lookup), so the call still counts.
      * - "Follow-up not found or already completed": nothing left to complete.
+     * - "Reminder not found": the mobileSyncId belongs to another agent's
+     *   reminder; this device can never write it.
      *
      * Anything else (unknown/transient) stays PENDING and is retried.
      */
     fun isPermanentFailure(error: String?): Boolean {
         val e = error?.lowercase() ?: return false
         if (!e.contains("not found")) return false
-        return e.contains("client") || e.contains("follow-up")
+        return e.contains("client") || e.contains("follow-up") || e.contains("reminder")
     }
+
+    /**
+     * True when the server refused a whole batch for its content (a 4xx that
+     * a retry of the same body will not fix): e.g. a backend without bloque 2
+     * rejects the unknown `reminders` / `outboundMessages` keys
+     * (`forbidNonWhitelisted`), or one row breaks validation. The sync skips
+     * that batch — its rows stay PENDING for a later backend — and goes on,
+     * so one bad batch never blocks the other categories or the pull.
+     *
+     * Not skipped (the whole sync aborts and retries): 401/403 (session),
+     * 408/429 (transient) and every 5xx / network failure.
+     */
+    fun isRejectedBatch(httpCode: Int): Boolean =
+        httpCode in 400..499 && httpCode !in setOf(401, 403, 408, 429)
 }

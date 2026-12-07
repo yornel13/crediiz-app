@@ -1,5 +1,6 @@
 package com.project.vortex.callsagent.presentation.postcall
 
+import com.project.vortex.callsagent.presentation.postcall.whatsapp.WhatsAppOfferCard
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -93,15 +94,6 @@ import java.time.ZoneId
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 
-// Built per-call with the process locale so weekday/month names and
-// AM/PM follow the language chosen at runtime (Activities are recreated
-// on language change — see ui/locale/LocaleContext).
-private fun dateFormatter(): DateTimeFormatter =
-    DateTimeFormatter.ofPattern("EEE, MMM d, yyyy", java.util.Locale.getDefault())
-
-private fun timeFormatter(): DateTimeFormatter =
-    DateTimeFormatter.ofPattern("h:mm a", java.util.Locale.getDefault())
-
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PostCallScreen(
@@ -171,6 +163,8 @@ fun PostCallScreen(
                             onNoteChange = viewModel::onNoteChange,
                             onDateChange = viewModel::onFollowUpDateChange,
                             onTimeChange = viewModel::onFollowUpTimeChange,
+                            onWhatsAppDraftChange = viewModel::onWhatsAppDraftChange,
+                            onWhatsAppOpened = viewModel::onWhatsAppOpened,
                             onSave = viewModel::save,
                             modifier = Modifier.weight(0.45f).fillMaxHeight(),
                         )
@@ -189,6 +183,8 @@ fun PostCallScreen(
                         onNoteChange = viewModel::onNoteChange,
                         onDateChange = viewModel::onFollowUpDateChange,
                         onTimeChange = viewModel::onFollowUpTimeChange,
+                        onWhatsAppDraftChange = viewModel::onWhatsAppDraftChange,
+                        onWhatsAppOpened = viewModel::onWhatsAppOpened,
                         onSave = viewModel::save,
                         modifier = Modifier.fillMaxSize().padding(padding),
                     )
@@ -227,6 +223,8 @@ private fun PostCallLeftPanel(
     onNoteChange: (String) -> Unit,
     onDateChange: (LocalDate) -> Unit,
     onTimeChange: (LocalTime) -> Unit,
+    onWhatsAppDraftChange: (String) -> Unit,
+    onWhatsAppOpened: () -> Unit,
     onSave: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -260,6 +258,8 @@ private fun PostCallLeftPanel(
             onNoteChange = onNoteChange,
             onDateChange = onDateChange,
             onTimeChange = onTimeChange,
+            onWhatsAppDraftChange = onWhatsAppDraftChange,
+            onWhatsAppOpened = onWhatsAppOpened,
             contentPadding = PaddingValues(0.dp),
             modifier = Modifier.weight(1f),
         )
@@ -284,6 +284,8 @@ private fun PostCallContent(
     onNoteChange: (String) -> Unit,
     onDateChange: (LocalDate) -> Unit,
     onTimeChange: (LocalTime) -> Unit,
+    onWhatsAppDraftChange: (String) -> Unit,
+    onWhatsAppOpened: () -> Unit,
     contentPadding: PaddingValues,
     modifier: Modifier = Modifier,
 ) {
@@ -331,6 +333,17 @@ private fun PostCallContent(
                 onDateChange = onDateChange,
                 onTimeChange = onTimeChange,
             )
+        }
+        if (state.canOfferWhatsApp) {
+            item("whatsapp") {
+                WhatsAppOfferCard(
+                    clientName = client.name,
+                    clientPhone = client.phone,
+                    draft = state.whatsAppDraft,
+                    onDraftChange = onWhatsAppDraftChange,
+                    onOpened = onWhatsAppOpened,
+                )
+            }
         }
         item("note") {
             OutlinedTextField(
@@ -614,211 +627,6 @@ private fun OutcomeRow(
                     tint = palette.onContainer,
                     modifier = Modifier.size(20.dp),
                 )
-            }
-        }
-    }
-}
-
-@Composable
-private fun FollowUpForm(
-    state: PostCallUiState,
-    onDateChange: (LocalDate) -> Unit,
-    onTimeChange: (LocalTime) -> Unit,
-) {
-    var showDatePicker by remember { mutableStateOf(false) }
-    var showTimePicker by remember { mutableStateOf(false) }
-
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.primaryContainer,
-        ),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-    ) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Text(
-                text = stringResource(R.string.postcall_followup_title),
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onPrimaryContainer,
-                fontWeight = FontWeight.SemiBold,
-            )
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                PickerButton(
-                    icon = Icons.Filled.CalendarMonth,
-                    label = stringResource(R.string.postcall_picker_date_label),
-                    value = state.followUpDate?.format(dateFormatter())
-                        ?: stringResource(R.string.postcall_picker_date_placeholder),
-                    onClick = { showDatePicker = true },
-                    modifier = Modifier.weight(1f),
-                )
-                PickerButton(
-                    icon = Icons.Filled.Schedule,
-                    label = stringResource(R.string.postcall_picker_time_label),
-                    value = state.followUpTime?.format(timeFormatter())
-                        ?: stringResource(R.string.postcall_picker_time_placeholder),
-                    onClick = { showTimePicker = true },
-                    modifier = Modifier.weight(1f),
-                )
-            }
-
-            state.followUpDateTimeError?.let { msg ->
-                Text(
-                    text = msg,
-                    color = MaterialTheme.colorScheme.error,
-                    style = MaterialTheme.typography.bodySmall,
-                )
-            }
-        }
-    }
-
-    if (showDatePicker) {
-        DateDialog(
-            initialDate = state.followUpDate ?: LocalDate.now().plusDays(1),
-            onDismiss = { showDatePicker = false },
-            onConfirm = {
-                onDateChange(it)
-                showDatePicker = false
-            },
-        )
-    }
-    if (showTimePicker) {
-        TimeDialog(
-            initialTime = state.followUpTime ?: LocalTime.of(10, 0),
-            onDismiss = { showTimePicker = false },
-            onConfirm = {
-                onTimeChange(it)
-                showTimePicker = false
-            },
-        )
-    }
-}
-
-@Composable
-private fun PickerButton(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    label: String,
-    value: String,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    Surface(
-        shape = RoundedCornerShape(12.dp),
-        color = MaterialTheme.colorScheme.surface,
-        onClick = onClick,
-        modifier = modifier,
-    ) {
-        Column(modifier = Modifier.padding(12.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(
-                    icon,
-                    contentDescription = null,
-                    modifier = Modifier.size(16.dp),
-                    tint = MaterialTheme.colorScheme.primary,
-                )
-                Spacer(Modifier.width(4.dp))
-                Text(
-                    text = label.uppercase(),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    fontWeight = FontWeight.SemiBold,
-                )
-            }
-            Spacer(Modifier.height(4.dp))
-            Text(
-                text = value,
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.SemiBold,
-            )
-        }
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun DateDialog(
-    initialDate: LocalDate,
-    onDismiss: () -> Unit,
-    onConfirm: (LocalDate) -> Unit,
-) {
-    // Material3 DatePicker treats `selectedDateMillis` as UTC midnight
-    // of the picked day. Mixing system-zone math here shifts the date
-    // by ±1 day in any non-UTC timezone (Panama is UTC-5). Stay in
-    // UTC for both the initial seed AND the confirm extraction so the
-    // round-trip is lossless.
-    val initialMillis = initialDate.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
-    val today = LocalDate.now().atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
-    val state = rememberDatePickerState(
-        initialSelectedDateMillis = initialMillis,
-        selectableDates = object : androidx.compose.material3.SelectableDates {
-            override fun isSelectableDate(utcTimeMillis: Long): Boolean =
-                utcTimeMillis >= today
-        },
-    )
-    DatePickerDialog(
-        onDismissRequest = onDismiss,
-        confirmButton = {
-            TextButton(onClick = {
-                state.selectedDateMillis?.let { millis ->
-                    val date = Instant.ofEpochMilli(millis)
-                        .atZone(ZoneOffset.UTC)
-                        .toLocalDate()
-                    onConfirm(date)
-                }
-            }) { Text(stringResource(R.string.common_ok)) }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text(stringResource(R.string.common_cancel)) }
-        },
-    ) {
-        DatePicker(state = state)
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun TimeDialog(
-    initialTime: LocalTime,
-    onDismiss: () -> Unit,
-    onConfirm: (LocalTime) -> Unit,
-) {
-    val state = rememberTimePickerState(
-        initialHour = initialTime.hour,
-        initialMinute = initialTime.minute,
-        is24Hour = false,
-    )
-    androidx.compose.ui.window.Dialog(onDismissRequest = onDismiss) {
-        Surface(
-            shape = RoundedCornerShape(24.dp),
-            color = MaterialTheme.colorScheme.surface,
-        ) {
-            Column(
-                modifier = Modifier.padding(24.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Text(
-                    text = stringResource(R.string.postcall_time_dialog_title),
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                )
-                Spacer(Modifier.height(16.dp))
-                TimePicker(state = state)
-                Spacer(Modifier.height(8.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.End,
-                ) {
-                    TextButton(onClick = onDismiss) { Text(stringResource(R.string.common_cancel)) }
-                    Spacer(Modifier.width(8.dp))
-                    TextButton(onClick = {
-                        onConfirm(LocalTime.of(state.hour, state.minute))
-                    }) { Text(stringResource(R.string.common_ok)) }
-                }
             }
         }
     }

@@ -2,6 +2,7 @@ package com.project.vortex.callsagent
 
 import android.content.Intent
 import android.os.Bundle
+import com.project.vortex.callsagent.presentation.navigation.AlertNavigationRequests
 import android.view.WindowManager
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -34,10 +35,12 @@ class MainActivity : LocaleAwareActivity() {
     @Inject lateinit var onboardingSessionState: OnboardingSessionState
     @Inject lateinit var voipRefreshOrchestrator: VoipRefreshOrchestrator
     @Inject lateinit var authRepository: AuthRepository
+    @Inject lateinit var alertNavigationRequests: AlertNavigationRequests
 
     @OptIn(ExperimentalMaterial3WindowSizeClassApi::class)
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (savedInstanceState == null) alertNavigationRequests.handle(intent)
         observeLocaleChanges(settingsPreferences)
         enableEdgeToEdge()
         setContent {
@@ -78,6 +81,11 @@ class MainActivity : LocaleAwareActivity() {
                 }
             }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        alertNavigationRequests.handle(intent)
     }
 
     override fun onResume() {

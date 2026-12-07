@@ -7,6 +7,7 @@ import com.project.vortex.callsagent.common.enums.RemovalReason
 import com.project.vortex.callsagent.data.local.db.ClientDao
 import com.project.vortex.callsagent.data.local.db.FollowUpDao
 import com.project.vortex.callsagent.data.local.db.LocalAgentStatusChangeDao
+import com.project.vortex.callsagent.data.local.db.ReminderDao
 import com.project.vortex.callsagent.data.local.entity.LocalAgentStatusChangeEntity
 import com.project.vortex.callsagent.data.mapper.toDomain
 import com.project.vortex.callsagent.data.mapper.toEntity
@@ -25,6 +26,8 @@ import java.util.UUID
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.time.Instant
 import javax.inject.Inject
@@ -46,20 +49,34 @@ class ClientRepositoryImpl @Inject constructor(
     private val dao: ClientDao,
     private val statusChangeDao: LocalAgentStatusChangeDao,
     private val followUpDao: FollowUpDao,
+    private val reminderDao: ReminderDao,
     private val errorMapper: ErrorMapper,
 ) : ClientRepository {
+
+    /**
+     * Serializes "fetch + apply" of the assigned-set pull. Several callers
+     * can pull at once (`SyncManager`, `ClientsViewModel.refresh()`,
+     * `LoginViewModel.hydrate()`); without this, a response fetched EARLIER
+     * could be applied AFTER a newer one and roll the mirror back to a stale
+     * snapshot (stale attempts, a client that already left, an old cycle).
+     * Holding the lock across the request guarantees the snapshot being
+     * applied is never older than the one applied before it.
+     */
+    private val refreshAssignedMutex = Mutex()
 
     override suspend fun refreshAssigned(): Result<Unit> =
         withContext(Dispatchers.IO) {
             runCatching {
-                // No status filter → the server returns EVERY client assigned to
-                // this agent, in any status. Mirror the full set locally so a
-                // client stays on the device until it is unassigned/hard-deleted,
-                // not when it merely turns terminal (see [ClientDao.replaceAllAssigned]).
-                // One round-trip replaces the old per-status fetches.
-                val envelope = api.getAssigned(null)
-                val entities = envelope.data.map { it.toEntity() }
-                dao.replaceAllAssigned(entities)
+                refreshAssignedMutex.withLock {
+                    // No status filter → the server returns EVERY client assigned to
+                    // this agent, in any status. Mirror the full set locally so a
+                    // client stays on the device until it is unassigned/hard-deleted,
+                    // not when it merely turns terminal (see [ClientDao.replaceAllAssigned]).
+                    // One round-trip replaces the old per-status fetches.
+                    val envelope = api.getAssigned(null)
+                    val entities = envelope.data.map { it.toEntity() }
+                    dao.replaceAllAssigned(entities)
+                }
             }
         }
 
@@ -152,15 +169,15 @@ class ClientRepositoryImpl @Inject constructor(
                     reason = reason?.takeIf { it.isNotBlank() },
                 ),
             )
-            // This endpoint returns the raw Client doc, which has no synthetic
-            // `agentCallAttempts` (only `findAssigned` computes it). Preserve the
-            // locally-known per-agent count so a REPLACE upsert doesn't reset it
-            // to 0 and bounce a still-PENDING client back to "Sin llamar".
-            // Self-heals on the next refreshAssigned, but this avoids the flicker.
-            val entity = response.data.toEntity().copy(
-                agentCallAttempts = existing?.agentCallAttempts ?: 0,
-            )
-            dao.upsert(listOf(entity))
+            // The response is the client in the same per-agent projection as
+            // `GET /clients/assigned`. `upsertServerSnapshot` still keeps the
+            // two columns the assigned-set pull owns: the stored
+            // `agentCallAttempts` (it may carry an optimistic bump for a call
+            // the server has not received, so a still-PENDING client doesn't
+            // bounce back to "Sin llamar") and `cycleStartedAt` (so the next
+            // pull still detects a new cycle).
+            val entity = response.data.toEntity()
+            dao.upsertServerSnapshot(entity)
 
             // Mirror the backend's BE-04 cascade locally: the server just
             // cancelled every pending follow-up for this client (any
@@ -169,6 +186,12 @@ class ClientRepositoryImpl @Inject constructor(
             // linger in the agenda until the next /follow-ups/agenda pull.
             if (entity.status != ClientStatus.INTERESTED) {
                 followUpDao.cancelActiveForClient(clientId)
+            }
+            // Same mirror for reminders: entering REMOVED cancels every
+            // pending reminder of the client on the server, so its alarm
+            // must go away now, not on the next pull.
+            if (entity.status == ClientStatus.REMOVED && fromStatus != ClientStatus.REMOVED) {
+                reminderDao.cancelPendingForRemovedClient(clientId, Instant.now())
             }
 
             // Record the action for the Recientes feed only when it
@@ -222,12 +245,9 @@ class ClientRepositoryImpl @Inject constructor(
             )
             // The PUT returns the full client with the quotation embedded —
             // write it as the source of truth so the detail reflects it.
-            // Preserve the synthetic per-agent `agentCallAttempts` (absent from
-            // this response) so a REPLACE upsert doesn't reset the queue split.
-            val existingAttempts = dao.findById(clientId)?.agentCallAttempts ?: 0
-            dao.upsert(
-                listOf(response.data.toEntity().copy(agentCallAttempts = existingAttempts)),
-            )
+            // `upsertServerSnapshot` keeps the per-agent `agentCallAttempts`
+            // and `cycleStartedAt` already on the device (see its KDoc).
+            dao.upsertServerSnapshot(response.data.toEntity())
             OperationResult.Success(Unit)
         } catch (err: Throwable) {
             Log.w(TAG, "upsertQuotation($clientId) failed", err)

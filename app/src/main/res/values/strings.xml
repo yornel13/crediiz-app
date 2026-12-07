@@ -57,6 +57,10 @@
     <string name="precall_relative_overdue">overdue</string>
     <string name="precall_relative_tomorrow">tomorrow</string>
     <string name="precall_activity_call">Call</string>
+    <!-- Call row meta when another agent made the call: duration · author -->
+    <string name="precall_activity_call_meta_author">%1$s · %2$s</string>
+    <!-- Author of another agent's call whose name is unknown (e.g. deleted agent) -->
+    <string name="precall_activity_call_author_unknown">Another agent</string>
     <string name="precall_activity_note">Note</string>
     <string name="precall_activity_note_author_admin">%1$s (Admin)</string>
     <string name="precall_activity_status_change">Status change</string>
@@ -446,4 +450,59 @@
     <string name="clientdetail_empty_subtitle">Pick someone from the list on the left to open the call screen.</string>
     <string name="clients_view_pending">Pending</string>
     <string name="clients_view_recent">Recent</string>
+
+    <!-- Business hours (Fase 2 bloque 2) and WhatsApp when the client doesn't answer -->
+    <string name="schedule_rejection_holiday">Holiday: %1$s. Choose another day.</string>
+    <string name="schedule_rejection_closed_day">There is no service that day. Choose another day.</string>
+    <string name="schedule_rejection_outside_hours">Outside business hours (%1$s to %2$s).</string>
+    <string name="whatsapp_offer_title">Send WhatsApp</string>
+    <string name="whatsapp_offer_body">The client didn\'t answer the follow-up. Send the preset message.</string>
+    <string name="whatsapp_sheet_title">Message by WhatsApp</string>
+    <string name="whatsapp_sheet_message_label">Message</string>
+    <string name="whatsapp_sheet_hint">WhatsApp opens with this text; you send it from there.</string>
+    <string name="whatsapp_not_installed">WhatsApp is not installed on this tablet.</string>
+    <string name="whatsapp_open_failed">WhatsApp could not be opened.</string>
+    <string name="whatsapp_open_action">Open WhatsApp</string>
+
+    <!-- Reminders (RF-02) -->
+    <string name="agenda_view_follow_ups">Follow-ups</string>
+    <string name="agenda_view_reminders">Reminders</string>
+    <string name="reminders_new">New reminder</string>
+    <string name="reminders_new_short">New</string>
+    <string name="reminders_edit_title">Edit reminder</string>
+    <string name="reminders_free_subtitle">Personal reminder</string>
+    <string name="reminders_note_label">What to remember</string>
+    <string name="reminders_note_placeholder">e.g. Ask for the payslip</string>
+    <string name="reminders_save">Save</string>
+    <string name="reminders_edit">Edit</string>
+    <string name="reminders_cancel">Cancel reminder</string>
+    <string name="reminders_cancel_title">Cancel this reminder?</string>
+    <string name="reminders_cancel_confirm">Cancel it</string>
+    <string name="reminders_keep">Keep</string>
+    <string name="reminders_mark_done">Mark as done</string>
+    <string name="reminders_reopen">Undo done</string>
+    <string name="reminders_more_actions">More actions</string>
+    <string name="reminders_status_overdue">Overdue</string>
+    <string name="reminders_status_done">Done</string>
+    <string name="reminders_status_cancelled">Cancelled</string>
+    <string name="reminders_status_cancelled_reassigned">Cancelled: client reassigned</string>
+    <string name="reminders_status_cancelled_transferred">Cancelled: client transferred</string>
+    <string name="reminders_status_cancelled_removed">Cancelled: client removed</string>
+    <string name="reminders_section_overdue">Overdue</string>
+    <string name="reminders_section_today">Today</string>
+    <string name="reminders_section_upcoming">Upcoming</string>
+    <string name="reminders_empty">No pending reminders.</string>
+    <string name="reminders_day_empty">Nothing on this day.</string>
+    <string name="reminders_add_on_day">Add</string>
+    <string name="reminders_prev_month">Previous month</string>
+    <string name="reminders_next_month">Next month</string>
+    <string name="reminders_client_title">Reminders</string>
+    <string name="reminders_client_empty">No pending reminders for this client.</string>
+
+    <!-- Local alerts (bloque 2) -->
+    <string name="alerts_channel_name">Follow-ups and reminders</string>
+    <string name="alerts_channel_description">Alerts at the time of a scheduled follow-up or reminder.</string>
+    <string name="alerts_follow_up_title">Follow-up: %1$s</string>
+    <string name="alerts_reminder_title">Reminder</string>
+    <string name="alerts_reminder_client_title">Reminder: %1$s</string>
 </resources>

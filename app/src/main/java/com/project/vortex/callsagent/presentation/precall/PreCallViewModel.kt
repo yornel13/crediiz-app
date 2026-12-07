@@ -1,5 +1,8 @@
 package com.project.vortex.callsagent.presentation.precall
 
+import com.project.vortex.callsagent.domain.model.BusinessCalendar
+import com.project.vortex.callsagent.domain.repository.AgentSettingsRepository
+import com.project.vortex.callsagent.domain.repository.AuthRepository
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -35,6 +38,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
@@ -91,6 +95,8 @@ class PreCallViewModel @AssistedInject constructor(
     private val autoCallOrchestrator: AutoCallOrchestrator,
     settingsPreferences: SettingsPreferences,
     private val callReadinessProvider: CallReadinessProvider,
+    agentSettingsRepository: AgentSettingsRepository,
+    private val authRepository: AuthRepository,
 ) : ViewModel() {
 
     @AssistedFactory
@@ -504,6 +510,11 @@ class PreCallViewModel @AssistedInject constructor(
      * commitment lined up. Captured once on ViewModel construction —
      * a follow-up scheduled today won't go stale during this session.
      */
+    /** Working hours set by the admin; bounds the schedule sheet. */
+    val businessCalendar: StateFlow<BusinessCalendar> = agentSettingsRepository.settings
+        .map { it.businessCalendar }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), BusinessCalendar.UNRESTRICTED)
+
     val nextFollowUp: StateFlow<FollowUp?> =
         followUpRepository.observeNextPendingForClient(clientId, Instant.now())
             .stateIn(
@@ -536,7 +547,10 @@ class PreCallViewModel @AssistedInject constructor(
             // don't churn the combine.
             _uiState.map { it.client?.assignedAt }.distinctUntilChanged(),
             _statusHistory,
-        ) { notes, calls, assignedAt, statusChanges ->
+            // Logged-in agent, read once: decides which calls are someone
+            // else's (inherited through a transfer) and get an author label.
+            flow { emit(authRepository.currentAgentId()) },
+        ) { notes, calls, assignedAt, statusChanges, currentAgentId ->
             val noteEvents = notes.map { note ->
                 ActivityEvent.NoteEntry(
                     occurredAt = note.deviceCreatedAt,
@@ -547,14 +561,7 @@ class PreCallViewModel @AssistedInject constructor(
                     authorRole = note.authorRole,
                 )
             }
-            val callEvents = calls.map { call ->
-                ActivityEvent.Call(
-                    occurredAt = call.callStartedAt,
-                    agentId = null,
-                    durationSeconds = call.durationSeconds,
-                    outcome = call.outcome,
-                )
-            }
+            val callEvents = calls.map { it.toCallEvent(currentAgentId) }
             // Assignment anchor — only when the backend gave us an
             // actual `assignedAt`. Legacy rows with null stay
             // invisible (better than fabricating a date the agent

@@ -9,11 +9,15 @@ import com.project.vortex.callsagent.data.remote.api.SyncApi
 import com.project.vortex.callsagent.data.remote.dto.SyncCompletedCategoryResult
 import com.project.vortex.callsagent.data.remote.dto.SyncCategoryResult
 import com.project.vortex.callsagent.data.remote.dto.SyncItemResult
+import com.project.vortex.callsagent.data.remote.dto.SyncOutboundMessageDto
 import com.project.vortex.callsagent.data.remote.dto.SyncRequest
+import com.project.vortex.callsagent.domain.repository.AgentSettingsRepository
 import com.project.vortex.callsagent.domain.repository.ClientRepository
 import com.project.vortex.callsagent.domain.repository.FollowUpRepository
 import com.project.vortex.callsagent.domain.repository.InteractionRepository
 import com.project.vortex.callsagent.domain.repository.NoteRepository
+import com.project.vortex.callsagent.domain.repository.OutboundMessageRepository
+import com.project.vortex.callsagent.domain.repository.ReminderRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -22,6 +26,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import retrofit2.HttpException
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -46,6 +51,9 @@ class SyncManager @Inject constructor(
     private val noteRepo: NoteRepository,
     private val followUpRepo: FollowUpRepository,
     private val clientRepo: ClientRepository,
+    private val reminderRepo: ReminderRepository,
+    private val outboundRepo: OutboundMessageRepository,
+    private val agentSettingsRepo: AgentSettingsRepository,
     private val inCallGate: InCallGate,
     private val authPreferences: AuthPreferences,
     private val deviceOwnerPreferences: DeviceOwnerPreferences,
@@ -118,11 +126,15 @@ class SyncManager @Inject constructor(
         val notes = noteRepo.pendingSync()
         val newFollowUps = followUpRepo.pendingCreationSync()
         val completedFollowUps = followUpRepo.pendingCompletionSync()
+        val reminders = reminderRepo.pendingSync()
+        val outboundMessages = outboundRepo.pendingSync()
 
         val hasAnything = interactions.isNotEmpty() ||
             notes.isNotEmpty() ||
             newFollowUps.isNotEmpty() ||
-            completedFollowUps.isNotEmpty()
+            completedFollowUps.isNotEmpty() ||
+            reminders.isNotEmpty() ||
+            outboundMessages.isNotEmpty()
 
         if (!hasAnything) {
             // Even with nothing to push, we still want to pull fresh server state.
@@ -149,7 +161,33 @@ class SyncManager @Inject constructor(
             completedFollowUps.mapNotNull { it.toCompletedSyncDto() }
                 .chunked(SyncItemPolicy.BATCH_SIZE)
                 .forEach { chunk -> add(SyncRequest(completedFollowUps = chunk)) }
+            reminders.chunked(SyncItemPolicy.BATCH_SIZE).forEach { chunk ->
+                add(SyncRequest(reminders = chunk.map { it.toSyncDto() }))
+            }
+            outboundMessages.chunked(SyncItemPolicy.BATCH_SIZE).forEach { chunk ->
+                add(
+                    SyncRequest(
+                        outboundMessages = chunk.map {
+                            SyncOutboundMessageDto(
+                                mobileSyncId = it.mobileSyncId,
+                                clientId = it.clientId,
+                                channel = it.channel,
+                                templateKey = it.templateKey,
+                                followUpMobileSyncId = it.followUpMobileSyncId,
+                                openedAt = it.openedAt,
+                            )
+                        },
+                    ),
+                )
+            }
         }
+
+        // The exact instances that go out, keyed by id: an interaction is only
+        // marked SYNCED if the row on the device still matches what was pushed
+        // (see [InteractionRepository.markSynced]).
+        val pushedInteractions = interactions.associateBy { it.mobileSyncId }
+        // Same for reminders: SYNCED only if not edited again meanwhile.
+        val pushedReminders = reminders.associateBy { it.mobileSyncId }
 
         var syncedInteractions = 0
         var syncedNotes = 0
@@ -170,7 +208,13 @@ class SyncManager @Inject constructor(
             // documented.
             if (identityAllowsPush() != authorizedAgent) return SyncResult.Idle
 
-            val response = syncApi.sync(request).data
+            val response = try {
+                syncApi.sync(request).data
+            } catch (e: HttpException) {
+                if (!SyncItemPolicy.isRejectedBatch(e.code())) throw e
+                Log.w(TAG, "Sync batch rejected with HTTP ${e.code()}; rows kept PENDING", e)
+                continue
+            }
 
             // Reconcile server response → mark SYNCED the ones that succeeded,
             // were duplicates, or can never succeed (see [SyncItemPolicy]).
@@ -179,10 +223,20 @@ class SyncManager @Inject constructor(
             val (followUpIds, followUpDups) = extractSyncedAndDuplicateIds(response.followUps)
             val completionIds = extractUpdatedIds(response.completedFollowUps)
 
-            interactionRepo.markSynced(interactionIds)
+            interactionRepo.markSynced(interactionIds.mapNotNull(pushedInteractions::get))
             noteRepo.markSynced(noteIds)
             followUpRepo.markCreationSynced(followUpIds)
             followUpRepo.markCompletionSynced(completionIds)
+            // `null` = an older backend without the category in its response:
+            // the rows stay PENDING until it understands them. (A backend that
+            // rejects the request outright is handled above.)
+            response.reminders?.let { result ->
+                val (reminderIds, _) = extractSyncedAndDuplicateIds(result)
+                reminderRepo.markSynced(reminderIds.mapNotNull(pushedReminders::get))
+            }
+            response.outboundMessages?.let { result ->
+                outboundRepo.markSynced(extractSyncedAndDuplicateIds(result).first)
+            }
 
             syncedInteractions += response.interactions.syncedCount
             syncedNotes += response.notes.syncedCount
@@ -236,6 +290,8 @@ class SyncManager @Inject constructor(
             .onFailure { Log.w(TAG, "refreshAssigned failed", it) }
         runCatching { followUpRepo.refreshAgenda() }
             .onFailure { Log.w(TAG, "refreshAgenda failed", it) }
+        reminderRepo.refresh().onFailure { Log.w(TAG, "refresh reminders failed", it) }
+        agentSettingsRepo.refresh().onFailure { Log.w(TAG, "refresh settings failed", it) }
     }
 
     private fun extractSyncedAndDuplicateIds(

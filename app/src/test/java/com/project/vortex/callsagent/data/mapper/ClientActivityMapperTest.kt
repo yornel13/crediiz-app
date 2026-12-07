@@ -50,11 +50,13 @@ class ClientActivityMapperTest {
         direction: String? = "OUTBOUND",
         callStartedAt: String? = "2026-07-01T09:00:00Z",
         callEndedAt: String? = "2026-07-01T09:01:30Z",
+        agentName: String? = null,
     ) = ActivityInteractionDto(
         id = "665f1c2e9b3a4d0087654321",
         mobileSyncId = mobileSyncId,
         clientId = "client-1",
         agentId = "agent-2",
+        agentName = agentName,
         direction = direction,
         callStartedAt = callStartedAt,
         callEndedAt = callEndedAt,
@@ -158,5 +160,22 @@ class ClientActivityMapperTest {
     @Test
     fun `outcome maps through for known values`() {
         assertEquals(CallOutcome.NO_ANSWER, interactionDto().toEntityOrNull()!!.outcome)
+    }
+    // ── Call author (client transfer) ──
+
+    @Test
+    fun `hydrated interaction carries the server author`() {
+        val entity = interactionDto(agentName = "Ana").toEntityOrNull()!!
+
+        assertEquals("agent-2", entity.agentId)
+        assertEquals("Ana", entity.agentName)
+    }
+
+    @Test
+    fun `interaction from a backend without agentName still maps, with no author name`() {
+        val entity = interactionDto(agentName = null).toEntityOrNull()!!
+
+        assertEquals("agent-2", entity.agentId)
+        assertNull(entity.agentName)
     }
 }
