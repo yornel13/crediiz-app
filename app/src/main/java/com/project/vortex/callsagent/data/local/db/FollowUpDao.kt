@@ -174,11 +174,28 @@ interface FollowUpDao {
     )
     suspend fun markPendingCompletedForClient(clientId: String, asOf: Instant): Int
 
+    /**
+     * Mirror the server agenda snapshot, except the rows the device has an
+     * un-pushed write for — see [AgendaReconciliationPolicy].
+     */
     @Transaction
     suspend fun replaceAgenda(followUps: List<FollowUpEntity>) {
+        val incoming = AgendaReconciliationPolicy.filterIncoming(
+            incoming = followUps,
+            idsWithUnsentCompletion = idsWithUnsentCompletion().toHashSet(),
+            clientIdsWithUnsentSchedule = clientIdsWithUnsentSchedule().toHashSet(),
+        )
         deletePending()
-        upsertAll(followUps)
+        upsertAll(incoming)
     }
+
+    /** Follow-ups closed on the device whose completion the server has not received. */
+    @Query("SELECT mobileSyncId FROM follow_ups WHERE completionSyncStatus = 'PENDING'")
+    suspend fun idsWithUnsentCompletion(): List<String>
+
+    /** Clients with a new follow-up the server has not received yet. */
+    @Query("SELECT DISTINCT clientId FROM follow_ups WHERE syncStatus = 'PENDING'")
+    suspend fun clientIdsWithUnsentSchedule(): List<String>
 
     /**
      * Delete server-sourced ACTIVE follow-ups (PENDING + EXPIRED) so

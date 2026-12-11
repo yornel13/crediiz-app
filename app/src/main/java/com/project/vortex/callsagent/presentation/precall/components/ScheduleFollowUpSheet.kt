@@ -61,13 +61,12 @@ import java.time.format.DateTimeFormatter
  * - Scheduling a follow-up implies the client is INTERESTED — the
  *   ViewModel drives that status transition on commit (5-state model;
  *   no per-client thermometer anymore).
- * - [replacePending] tells the caller "yes, I already saw the
- *   conflict warning and want to override the existing follow-up".
+ * - Confirming always replaces the client's open follow-ups (the
+ *   sheet shows the conflict warning first when one is scheduled).
  */
 data class ScheduleFollowUpResult(
     val scheduledAt: Instant,
     val reason: String?,
-    val replacePending: Boolean,
 )
 
 /**
@@ -247,7 +246,6 @@ fun ScheduleFollowUpSheet(
                             ScheduleFollowUpResult(
                                 scheduledAt = instant,
                                 reason = reason.trim().ifBlank { null },
-                                replacePending = existingFollowUp != null,
                             ),
                         )
                     },

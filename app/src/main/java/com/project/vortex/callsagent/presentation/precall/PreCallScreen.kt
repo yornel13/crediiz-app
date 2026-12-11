@@ -316,7 +316,6 @@ fun PreCallScreen(
                         viewModel.scheduleFollowUp(
                             scheduledAt = result.scheduledAt,
                             reason = result.reason,
-                            replacePending = result.replacePending,
                         )
                         activeSheet = ActiveSheet.None
                     },

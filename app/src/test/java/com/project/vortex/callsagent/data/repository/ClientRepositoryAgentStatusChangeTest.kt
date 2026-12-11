@@ -407,6 +407,8 @@ class ClientRepositoryAgentStatusChangeTest {
         override suspend fun markPendingCompletedForClient(clientId: String, asOf: Instant): Int =
             error("not used")
         override suspend fun deletePending() = error("not used")
+        override suspend fun idsWithUnsentCompletion(): List<String> = error("not used")
+        override suspend fun clientIdsWithUnsentSchedule(): List<String> = error("not used")
     }
 
     /** Records the REMOVED-mirror cancellations; everything else is unused here. */
