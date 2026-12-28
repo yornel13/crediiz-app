@@ -502,4 +502,32 @@
     <string name="alerts_follow_up_title">Seguimiento: %1$s</string>
     <string name="alerts_reminder_title">Recordatorio</string>
     <string name="alerts_reminder_client_title">Recordatorio: %1$s</string>
+
+    <!-- Bank catalog (Fase 2, punto 4) -->
+    <string name="home_tab_banks">Bancos</string>
+    <string name="banks_crediiz_benefits">Beneficios de Crediiz</string>
+    <string name="banks_crediiz_benefits_hint">Con cualquier banco</string>
+    <string name="banks_updated_badge">Actualizado</string>
+    <plurals name="banks_branch_count">
+        <item quantity="one">%1$d sucursal</item>
+        <item quantity="other">%1$d sucursales</item>
+    </plurals>
+    <string name="banks_empty_title">Aún no hay catálogo de bancos</string>
+    <string name="banks_empty_body">Sincroniza con conexión para descargarlo.</string>
+    <string name="banks_select_hint">Elige un banco para ver sus sucursales, políticas y beneficios.</string>
+    <string name="banks_section_attention">Cómo atiende</string>
+    <string name="banks_section_branches">Sucursales</string>
+    <string name="banks_section_policies">Políticas</string>
+    <string name="banks_section_benefits">Beneficios del banco</string>
+    <string name="banks_no_branches">Sin sucursales cargadas.</string>
+    <string name="banks_no_policies">Sin políticas cargadas.</string>
+    <string name="banks_policies_updated_on">Actualizado el %1$s</string>
+    <string name="banks_mode_scheduled">Cita con día y hora</string>
+    <string name="banks_mode_walk_in">Por orden de llegada</string>
+    <string name="banks_mode_bank_coordinates">El banco coordina con el cliente</string>
+    <string name="banks_external_signing">Permite firma a domicilio</string>
+    <string name="banks_hours_pending">Horario por confirmar</string>
+    <string name="banks_hours_closed">Cerrado</string>
+    <string name="banks_today">Hoy</string>
+    <string name="banks_back">Volver</string>
 </resources>

@@ -505,4 +505,32 @@
     <string name="alerts_follow_up_title">Follow-up: %1$s</string>
     <string name="alerts_reminder_title">Reminder</string>
     <string name="alerts_reminder_client_title">Reminder: %1$s</string>
+
+    <!-- Bank catalog (Fase 2, punto 4) -->
+    <string name="home_tab_banks">Banks</string>
+    <string name="banks_crediiz_benefits">Crediiz benefits</string>
+    <string name="banks_crediiz_benefits_hint">With any bank</string>
+    <string name="banks_updated_badge">Updated</string>
+    <plurals name="banks_branch_count">
+        <item quantity="one">%1$d branch</item>
+        <item quantity="other">%1$d branches</item>
+    </plurals>
+    <string name="banks_empty_title">No bank catalog yet</string>
+    <string name="banks_empty_body">Sync with a connection to download it.</string>
+    <string name="banks_select_hint">Pick a bank to see its branches, policies and benefits.</string>
+    <string name="banks_section_attention">How it serves</string>
+    <string name="banks_section_branches">Branches</string>
+    <string name="banks_section_policies">Policies</string>
+    <string name="banks_section_benefits">Bank benefits</string>
+    <string name="banks_no_branches">No branches loaded.</string>
+    <string name="banks_no_policies">No policies loaded.</string>
+    <string name="banks_policies_updated_on">Updated on %1$s</string>
+    <string name="banks_mode_scheduled">Appointment with day and time</string>
+    <string name="banks_mode_walk_in">In order of arrival</string>
+    <string name="banks_mode_bank_coordinates">The bank arranges it with the client</string>
+    <string name="banks_external_signing">Allows signing at home</string>
+    <string name="banks_hours_pending">Hours to be confirmed</string>
+    <string name="banks_hours_closed">Closed</string>
+    <string name="banks_today">Today</string>
+    <string name="banks_back">Back</string>
 </resources>

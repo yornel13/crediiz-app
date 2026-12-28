@@ -12,6 +12,7 @@ import com.project.vortex.callsagent.data.remote.dto.SyncItemResult
 import com.project.vortex.callsagent.data.remote.dto.SyncOutboundMessageDto
 import com.project.vortex.callsagent.data.remote.dto.SyncRequest
 import com.project.vortex.callsagent.domain.repository.AgentSettingsRepository
+import com.project.vortex.callsagent.domain.repository.BankCatalogRepository
 import com.project.vortex.callsagent.domain.repository.ClientRepository
 import com.project.vortex.callsagent.domain.repository.FollowUpRepository
 import com.project.vortex.callsagent.domain.repository.InteractionRepository
@@ -54,6 +55,7 @@ class SyncManager @Inject constructor(
     private val reminderRepo: ReminderRepository,
     private val outboundRepo: OutboundMessageRepository,
     private val agentSettingsRepo: AgentSettingsRepository,
+    private val bankCatalogRepo: BankCatalogRepository,
     private val inCallGate: InCallGate,
     private val authPreferences: AuthPreferences,
     private val deviceOwnerPreferences: DeviceOwnerPreferences,
@@ -292,6 +294,7 @@ class SyncManager @Inject constructor(
             .onFailure { Log.w(TAG, "refreshAgenda failed", it) }
         reminderRepo.refresh().onFailure { Log.w(TAG, "refresh reminders failed", it) }
         agentSettingsRepo.refresh().onFailure { Log.w(TAG, "refresh settings failed", it) }
+        bankCatalogRepo.refresh().onFailure { Log.w(TAG, "refresh bank catalog failed", it) }
     }
 
     private fun extractSyncedAndDuplicateIds(

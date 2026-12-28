@@ -81,5 +81,6 @@ object Routes {
 object HomeTabs {
     const val CLIENTS = "home/clients"
     const val AGENDA = "home/agenda"
+    const val BANKS = "home/banks"
     const val SETTINGS = "home/settings"
 }
