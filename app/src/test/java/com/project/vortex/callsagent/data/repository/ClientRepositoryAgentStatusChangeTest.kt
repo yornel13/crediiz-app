@@ -38,6 +38,12 @@ import retrofit2.HttpException
 import retrofit2.Response
 import java.io.IOException
 import java.time.Instant
+import com.project.vortex.callsagent.data.sync.AssignedMirrorLock
+import org.junit.Assert.assertNull
+import kotlinx.coroutines.flow.first
+import com.project.vortex.callsagent.data.mapper.toEntity
+import com.project.vortex.callsagent.data.remote.dto.AppointmentSigningDto
+import com.project.vortex.callsagent.data.remote.dto.AppointmentResponse
 
 /**
  * Regression tests for [ClientRepositoryImpl.agentStatusChange] — the
@@ -62,10 +68,11 @@ class ClientRepositoryAgentStatusChangeTest {
     private val statusChangeDao = FakeLocalAgentStatusChangeDao()
     private val followUpDao = FakeFollowUpDao()
     private val reminderDao = FakeReminderDao()
+    private val appointmentDao = InMemoryAppointmentDao()
     private val api = FakeClientsApi()
 
     private val repo: ClientRepositoryImpl
-        get() = ClientRepositoryImpl(api, dao, statusChangeDao, followUpDao, reminderDao, InMemoryAppointmentDao(), mapper)
+        get() = ClientRepositoryImpl(api, dao, statusChangeDao, followUpDao, reminderDao, appointmentDao, mapper, AssignedMirrorLock())
 
     @Test
     fun `CLIENT_REASON_REQUIRED problem+json maps to ReasonRequired and writes nothing`() = runBlocking {
@@ -151,6 +158,24 @@ class ClientRepositoryAgentStatusChangeTest {
             "TelemetryLogger should record the unknown code",
             telemetry.unknownCodes.any { it.first == "BRAND_NEW_CODE_FROM_BACKEND" },
         )
+    }
+
+    @Test
+    fun `an appointment the server closed with the status change leaves the device too`() = runBlocking {
+        dao.existing = clientEntity(ClientStatus.CITED)
+        appointmentDao.upsert(
+            AppointmentResponse(
+                id = "a1", bankId = "b1", bankCode = "BAC", bankName = "BAC",
+                appointmentMode = "WALK_IN", place = "BRANCH", branchId = "br1",
+                branchSnapshot = null, date = "2027-01-04", time = null, startsAt = null,
+                status = "APPROVED", signing = AppointmentSigningDto("NOT_SIGNED"),
+                createdAt = "2027-01-01T00:00:00.000Z", updatedAt = "2027-01-01T00:00:00.000Z",
+            ).toEntity(CLIENT_ID),
+        )
+
+        repo.agentStatusChange(CLIENT_ID, ClientStatus.INTERESTED, null, null)
+
+        assertNull(appointmentDao.observeByClient(CLIENT_ID).first())
     }
 
     @Test

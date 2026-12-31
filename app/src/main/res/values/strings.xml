@@ -544,6 +544,7 @@
     <string name="appointment_status_pending">Pending approval</string>
     <string name="appointment_status_approved">Approved</string>
     <string name="appointment_status_declined">Declined</string>
+    <string name="appointment_status_completed">Signed</string>
     <string name="appointment_declined_reason">Reason: %1$s</string>
     <string name="appointment_place_branch">At a branch</string>
     <string name="appointment_place_external">Signing at home or work</string>
@@ -594,6 +595,9 @@
     <string name="appointment_error_outside_branch">That time is outside the branch hours.</string>
     <string name="appointment_error_past">That day or time has already passed.</string>
     <string name="appointment_error_outside_business">Outside Crediiz working hours.</string>
+    <string name="appointment_error_too_far">That date is too far ahead (60 days at most).</string>
+    <string name="appointment_error_bank_unavailable">That bank or branch is no longer available. The bank list was refreshed.</string>
+    <string name="appointment_error_no_phone">There is no WhatsApp number to send this message to.</string>
     <string name="agenda_view_cited">Cited</string>
     <string name="agenda_cited_empty_title">No cited clients</string>
     <string name="agenda_cited_empty_body">Clients with an appointment show up here, by day.</string>

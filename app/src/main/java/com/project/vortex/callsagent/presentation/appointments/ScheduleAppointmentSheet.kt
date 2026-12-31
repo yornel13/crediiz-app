@@ -22,11 +22,15 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -48,7 +52,9 @@ import com.project.vortex.callsagent.ui.components.ScheduleDateDialog
 import com.project.vortex.callsagent.ui.components.scheduleDateFormatter
 import com.project.vortex.callsagent.ui.components.scheduleTimeFormatter
 import java.time.LocalDate
+import java.time.LocalDateTime
 import java.time.LocalTime
+import kotlinx.coroutines.delay
 
 private const val TEXT_MAX = 300
 
@@ -71,8 +77,22 @@ fun ScheduleAppointmentSheet(
     onSubmit: (AppointmentRequest) -> Unit,
 ) {
     val zone = BusinessConfig.BUSINESS_TIMEZONE
-    val today = remember { LocalDate.now(zone) }
-    val now = remember { LocalTime.now(zone) }
+    // Ticks so a slot that just passed (or a day that just ended) stops being offered.
+    var clock by remember { mutableStateOf(LocalDateTime.now(zone)) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(CLOCK_TICK_MS)
+            clock = LocalDateTime.now(zone)
+        }
+    }
+    val today = clock.toLocalDate()
+    val now = clock.toLocalTime()
+    // While a request runs the sheet cannot be swiped away (the result belongs to it).
+    val currentBusy by rememberUpdatedState(busy)
+    val sheetState = rememberModalBottomSheetState(
+        skipPartiallyExpanded = true,
+        confirmValueChange = { it != SheetValue.Hidden || !currentBusy },
+    )
 
     var bankId by rememberSaveable { mutableStateOf(previous?.bankId?.takeIf { id -> banks.any { it.id == id } }) }
     val bank = banks.firstOrNull { it.id == bankId }
@@ -95,7 +115,7 @@ fun ScheduleAppointmentSheet(
         else -> emptyMap()
     }
     val holidays = calendar.holidays.keys
-    val days = remember(hours, holidays, needsTime) {
+    val days = remember(hours, holidays, needsTime, today, now) {
         AppointmentSlots.availableDays(hours, holidays, today, now, needsTime).toSet()
     }
     val times = date?.let { AppointmentSlots.availableTimes(hours, it, today, now) }.orEmpty()
@@ -107,7 +127,7 @@ fun ScheduleAppointmentSheet(
         (place != AppointmentPlace.EXTERNAL || address.isNotBlank()) &&
         (!needsDate || validDate != null) && (!needsTime || validTime != null)
 
-    FullHeightBottomSheet(onDismissRequest = onDismiss) {
+    FullHeightBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -263,3 +283,5 @@ private fun Label(text: String) {
 private fun Hint(text: String) {
     Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
+
+private const val CLOCK_TICK_MS = 30_000L

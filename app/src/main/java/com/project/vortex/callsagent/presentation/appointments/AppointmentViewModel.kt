@@ -81,7 +81,7 @@ class AppointmentViewModel @AssistedInject constructor(
     @Assisted private val clientId: String,
     private val appointments: AppointmentRepository,
     clients: ClientRepository,
-    bankCatalog: BankCatalogRepository,
+    private val bankCatalog: BankCatalogRepository,
     agentSettings: AgentSettingsRepository,
     connectivity: ConnectivityObserver,
     private val outboundMessages: OutboundMessageRepository,
@@ -115,9 +115,11 @@ class AppointmentViewModel @AssistedInject constructor(
     private val _whatsApp = Channel<WhatsAppDraft>(Channel.BUFFERED)
     val whatsApp: Flow<WhatsAppDraft> = _whatsApp.receiveAsFlow()
 
-    fun open(dialog: AppointmentDialog) = _action.update { AppointmentActionState(dialog = dialog) }
+    /** Ignored while an action runs: its result belongs to the dialog that started it. */
+    fun open(dialog: AppointmentDialog) = _action.update { if (it.busy) it else AppointmentActionState(dialog = dialog) }
 
-    fun dismiss() = _action.update { AppointmentActionState() }
+    /** Ignored while an action runs, so it cannot be started twice. */
+    fun dismiss() = _action.update { if (it.busy) it else AppointmentActionState() }
 
     fun schedule(request: AppointmentRequest) = run {
         when (val result = appointments.schedule(clientId, request)) {
@@ -125,7 +127,9 @@ class AppointmentViewModel @AssistedInject constructor(
                 _action.value = AppointmentActionState(justScheduled = true)
                 null
             }
-            is OperationResult.Failure -> result.error
+            is OperationResult.Failure -> result.error.also { error ->
+                if (error.meansCatalogIsStale()) bankCatalog.refresh()
+            }
         }
     }
 
@@ -154,7 +158,7 @@ class AppointmentViewModel @AssistedInject constructor(
                 val phone = when (kind) {
                     AppointmentMessageKind.REPORT -> messages.reportWhatsApp ?: state.value.reportWhatsApp
                     else -> state.value.client?.phone
-                } ?: return@run AppointmentError.NotFound
+                }?.takeIf { it.isNotBlank() } ?: return@run AppointmentError.NoPhone
                 val text = when (kind) {
                     AppointmentMessageKind.CONFIRMATION -> messages.confirmation
                     AppointmentMessageKind.REMINDER -> messages.reminder
@@ -189,7 +193,12 @@ class AppointmentViewModel @AssistedInject constructor(
     private fun run(block: suspend (Appointment?) -> AppointmentError?) {
         if (_action.value.busy) return
         if (!state.value.isOnline) {
-            _action.update { it.copy(error = AppointmentError.Network) }
+            // Same rule as a failure: a dialog closes so the block shows the
+            // error; the schedule sheet stays open with the agent's input.
+            _action.update { current ->
+                val keepDialog = current.dialog == AppointmentDialog.SCHEDULE
+                current.copy(error = AppointmentError.Network, dialog = current.dialog.takeIf { keepDialog })
+            }
             return
         }
         viewModelScope.launch {
@@ -204,3 +213,10 @@ class AppointmentViewModel @AssistedInject constructor(
         }
     }
 }
+
+/** The cached bank catalog offered a bank, branch or place the server no longer allows. */
+private fun AppointmentError.meansCatalogIsStale(): Boolean =
+    this == AppointmentError.BankUnavailable ||
+        (this is AppointmentError.Rejected && reason in CATALOG_REASONS)
+
+private val CATALOG_REASONS = setOf("BANK_INACTIVE", "BRANCH_INACTIVE", "PLACE_NOT_ALLOWED")

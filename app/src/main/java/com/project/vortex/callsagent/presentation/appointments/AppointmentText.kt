@@ -44,6 +44,7 @@ fun appointmentStatusText(status: AppointmentStatus): String = stringResource(
     when (status) {
         AppointmentStatus.APPROVED -> R.string.appointment_status_approved
         AppointmentStatus.DECLINED -> R.string.appointment_status_declined
+        AppointmentStatus.COMPLETED -> R.string.appointment_status_completed
         else -> R.string.appointment_status_pending
     },
 )
@@ -56,6 +57,8 @@ fun appointmentErrorText(error: AppointmentError): String = when (error) {
     AppointmentError.NotEditable -> stringResource(R.string.appointment_error_not_editable)
     AppointmentError.NotAssigned -> stringResource(R.string.appointment_error_not_assigned)
     AppointmentError.NotFound -> stringResource(R.string.appointment_error_not_found)
+    AppointmentError.BankUnavailable -> stringResource(R.string.appointment_error_bank_unavailable)
+    AppointmentError.NoPhone -> stringResource(R.string.appointment_error_no_phone)
     AppointmentError.Network -> stringResource(R.string.appointment_error_network)
     AppointmentError.SessionExpired -> stringResource(R.string.appointment_error_session)
     is AppointmentError.Unknown -> stringResource(R.string.appointment_error_unknown, error.detail)
@@ -67,5 +70,7 @@ private fun rejectionText(reason: String?): Int = when (reason) {
     "OUTSIDE_BRANCH_HOURS" -> R.string.appointment_error_outside_branch
     "PAST_DAY", "PAST_TIME" -> R.string.appointment_error_past
     "NOT_A_BUSINESS_DAY", "OUTSIDE_BUSINESS_HOURS" -> R.string.appointment_error_outside_business
+    "TOO_FAR_AHEAD" -> R.string.appointment_error_too_far
+    "BANK_INACTIVE", "BRANCH_INACTIVE" -> R.string.appointment_error_bank_unavailable
     else -> R.string.appointment_error_rejected
 }

@@ -118,6 +118,9 @@ class ErrorMapper @Inject constructor(
         return when (problem.code) {
             ErrorCodes.APPOINTMENT_OUTSIDE_HOURS,
             ErrorCodes.APPOINTMENT_INVALID_FOR_MODE -> AppointmentError.Rejected(problem.reason)
+            // A shape the server refused: show the generic rejection, not its English detail.
+            ErrorCodes.VALIDATION_FAILED -> AppointmentError.Rejected(null)
+            ErrorCodes.BANK_NOT_FOUND -> AppointmentError.BankUnavailable
             ErrorCodes.CLIENT_NOT_ELIGIBLE_FOR_APPOINTMENT -> AppointmentError.NotEligible
             // A concurrent schedule of the same client lands as a conflict.
             ErrorCodes.APPOINTMENT_NOT_EDITABLE,

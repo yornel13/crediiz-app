@@ -25,6 +25,12 @@ sealed interface AppointmentError {
     /** `APPOINTMENT_NOT_FOUND` / client not found. */
     data object NotFound : AppointmentError
 
+    /** `BANK_NOT_FOUND`: the cached catalog still lists a bank that is gone. */
+    data object BankUnavailable : AppointmentError
+
+    /** No number to open WhatsApp with (client without phone, or no report number). */
+    data object NoPhone : AppointmentError
+
     /** No connection: every appointment action is online (D1). */
     data object Network : AppointmentError
 

@@ -55,8 +55,12 @@ data class CallEndingInsight(
             CallOutcome.OUT_OF_SERVICE,
         )
 
-        /** Every agent-selectable outcome — used for ambiguous endings. */
-        private val ALL_OUTCOMES = ANSWERED_OUTCOMES + NO_CONTACT_OUTCOMES
+        /**
+         * Every agent-selectable outcome — used for ambiguous endings and as
+         * the fallback when a call carries no ending (orphan recovery), so
+         * SOLD is never offered there either.
+         */
+        val ALL_OUTCOMES: List<CallOutcome> = ANSWERED_OUTCOMES + NO_CONTACT_OUTCOMES
 
         fun from(ending: SipCallEnding): CallEndingInsight = when (ending) {
             SipCallEnding.Answered -> CallEndingInsight(

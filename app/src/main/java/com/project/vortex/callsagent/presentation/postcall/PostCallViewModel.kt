@@ -140,7 +140,7 @@ data class PostCallUiState(
     val visibleOutcomes: List<CallOutcome>
         get() = OutcomeVisibilityPolicy.contextualAllowedOutcomes(
             allowed = allowedOutcomes.takeIf { it.isNotEmpty() }
-                ?: CallOutcome.values().filterNot { it == CallOutcome.NO_SELECTED },
+                ?: CallEndingInsight.ALL_OUTCOMES,
             status = client?.status,
         )
 

@@ -11,6 +11,9 @@ enum class AppointmentStatus {
     DECLINED,
     REPLACED,
     CANCELLED,
+
+    /** The admin confirmed the signing: the client was converted (terminal). */
+    COMPLETED,
     ;
 
     val isActive: Boolean get() = this == PENDING_APPROVAL || this == APPROVED

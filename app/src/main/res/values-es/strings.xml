@@ -541,6 +541,7 @@
     <string name="appointment_status_pending">Pendiente de aprobación</string>
     <string name="appointment_status_approved">Aprobada</string>
     <string name="appointment_status_declined">Declinada</string>
+    <string name="appointment_status_completed">Firmada</string>
     <string name="appointment_declined_reason">Motivo: %1$s</string>
     <string name="appointment_place_branch">En sucursal</string>
     <string name="appointment_place_external">Firma a domicilio o trabajo</string>
@@ -591,6 +592,9 @@
     <string name="appointment_error_outside_branch">Esa hora está fuera del horario de la sucursal.</string>
     <string name="appointment_error_past">Ese día u hora ya pasó.</string>
     <string name="appointment_error_outside_business">Fuera del horario de Crediiz.</string>
+    <string name="appointment_error_too_far">Esa fecha está demasiado lejos (máximo 60 días).</string>
+    <string name="appointment_error_bank_unavailable">Ese banco o sucursal ya no está disponible. Se actualizó la lista de bancos.</string>
+    <string name="appointment_error_no_phone">No hay número de WhatsApp para enviar este mensaje.</string>
     <string name="agenda_view_cited">Citados</string>
     <string name="agenda_cited_empty_title">Sin clientes citados</string>
     <string name="agenda_cited_empty_body">Aquí aparecen los clientes con cita, por día.</string>

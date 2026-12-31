@@ -35,6 +35,7 @@ object ErrorCodes {
 
     // ─── Generic ────────────────────────────────────────────────────────
     const val VALIDATION_FAILED = "VALIDATION_FAILED"
+    const val BANK_NOT_FOUND = "BANK_NOT_FOUND"
     const val RESOURCE_NOT_FOUND = "RESOURCE_NOT_FOUND"
     const val RESOURCE_CONFLICT = "RESOURCE_CONFLICT"
     const val FORBIDDEN = "FORBIDDEN"

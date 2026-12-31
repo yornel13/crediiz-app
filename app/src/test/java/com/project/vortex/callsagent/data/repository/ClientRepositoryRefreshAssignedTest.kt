@@ -24,6 +24,7 @@ import java.io.IOException
 import java.lang.reflect.Proxy
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
+import com.project.vortex.callsagent.data.sync.AssignedMirrorLock
 
 /**
  * [ClientRepositoryImpl.refreshAssigned] must apply server snapshots in the
@@ -45,6 +46,7 @@ class ClientRepositoryRefreshAssignedTest {
         reminderDao = unused(),
         appointmentDao = InMemoryAppointmentDao(),
         errorMapper = ErrorMapper(Moshi.Builder().build(), TelemetryLogger()),
+        mirrorLock = AssignedMirrorLock(),
     )
 
     @Test

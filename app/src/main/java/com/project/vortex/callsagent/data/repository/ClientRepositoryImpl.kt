@@ -4,6 +4,7 @@ import android.util.Log
 import com.project.vortex.callsagent.common.enums.CallOutcome
 import com.project.vortex.callsagent.common.enums.ClientStatus
 import com.project.vortex.callsagent.common.enums.RemovalReason
+import com.project.vortex.callsagent.data.error.ErrorMapper
 import com.project.vortex.callsagent.data.local.db.AppointmentDao
 import com.project.vortex.callsagent.data.local.db.ClientDao
 import com.project.vortex.callsagent.data.local.db.FollowUpDao
@@ -12,10 +13,11 @@ import com.project.vortex.callsagent.data.local.db.ReminderDao
 import com.project.vortex.callsagent.data.local.entity.LocalAgentStatusChangeEntity
 import com.project.vortex.callsagent.data.mapper.toDomain
 import com.project.vortex.callsagent.data.mapper.toEntity
-import com.project.vortex.callsagent.data.error.ErrorMapper
 import com.project.vortex.callsagent.data.remote.api.ClientsApi
 import com.project.vortex.callsagent.data.remote.dto.AgentStatusChangeDto
+import com.project.vortex.callsagent.data.remote.dto.AppointmentResponse
 import com.project.vortex.callsagent.data.remote.dto.UpsertQuotationDto
+import com.project.vortex.callsagent.data.sync.AssignedMirrorLock
 import com.project.vortex.callsagent.domain.call.advanceTargetStatus
 import com.project.vortex.callsagent.domain.error.ClientError
 import com.project.vortex.callsagent.domain.model.AgentStatusChangeLocal
@@ -23,16 +25,15 @@ import com.project.vortex.callsagent.domain.model.Client
 import com.project.vortex.callsagent.domain.model.ClientStatusChange
 import com.project.vortex.callsagent.domain.repository.ClientRepository
 import com.project.vortex.callsagent.domain.result.OperationResult
+import java.time.Instant
 import java.util.UUID
+import javax.inject.Inject
+import javax.inject.Singleton
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import java.time.Instant
-import javax.inject.Inject
-import javax.inject.Singleton
 
 /**
  * Default [ClientRepository] backed by Room + Retrofit.
@@ -53,6 +54,7 @@ class ClientRepositoryImpl @Inject constructor(
     private val reminderDao: ReminderDao,
     private val appointmentDao: AppointmentDao,
     private val errorMapper: ErrorMapper,
+    private val mirrorLock: AssignedMirrorLock,
 ) : ClientRepository {
 
     /**
@@ -62,9 +64,10 @@ class ClientRepositoryImpl @Inject constructor(
      * could be applied AFTER a newer one and roll the mirror back to a stale
      * snapshot (stale attempts, a client that already left, an old cycle).
      * Holding the lock across the request guarantees the snapshot being
-     * applied is never older than the one applied before it.
+     * applied is never older than the one applied before it. The lock is
+     * shared with the appointment actions ([AssignedMirrorLock]).
      */
-    private val refreshAssignedMutex = Mutex()
+    private val refreshAssignedMutex get() = mirrorLock.mutex
 
     override suspend fun refreshAssigned(): Result<Unit> =
         withContext(Dispatchers.IO) {
@@ -170,23 +173,30 @@ class ClientRepositoryImpl @Inject constructor(
             // No optimistic write: the result may be a 200 no-op (blocked
             // transition / quorum). We apply the server-returned client as
             // the single source of truth and report the resulting status.
-            val response = api.agentStatusChange(
-                clientId,
-                AgentStatusChangeDto(
-                    toStatus = toStatus.name,
-                    removalReason = removalReason?.name?.takeIf { toStatus == ClientStatus.REMOVED },
-                    reason = reason?.takeIf { it.isNotBlank() },
-                ),
-            )
-            // The response is the client in the same per-agent projection as
-            // `GET /clients/assigned`. `upsertServerSnapshot` still keeps the
-            // two columns the assigned-set pull owns: the stored
-            // `agentCallAttempts` (it may carry an optimistic bump for a call
-            // the server has not received, so a still-PENDING client doesn't
-            // bounce back to "Sin llamar") and `cycleStartedAt` (so the next
-            // pull still detects a new cycle).
-            val entity = response.data.toEntity()
-            dao.upsertServerSnapshot(entity)
+            // Request + store under the mirror lock: a pull fetched before
+            // this change must not land after it and bring the old state back.
+            val entity = refreshAssignedMutex.withLock {
+                val response = api.agentStatusChange(
+                    clientId,
+                    AgentStatusChangeDto(
+                        toStatus = toStatus.name,
+                        removalReason = removalReason?.name?.takeIf { toStatus == ClientStatus.REMOVED },
+                        reason = reason?.takeIf { it.isNotBlank() },
+                    ),
+                )
+                // The response is the client in the same per-agent projection as
+                // `GET /clients/assigned`. `upsertServerSnapshot` still keeps the
+                // two columns the assigned-set pull owns: the stored
+                // `agentCallAttempts` (it may carry an optimistic bump for a call
+                // the server has not received, so a still-PENDING client doesn't
+                // bounce back to "Sin llamar") and `cycleStartedAt` (so the next
+                // pull still detects a new cycle).
+                val snapshot = response.data.toEntity()
+                dao.upsertServerSnapshot(snapshot)
+                // The server may have closed the appointment (leaving Citado).
+                mirrorAppointment(clientId, response.data.currentAppointment)
+                snapshot
+            }
 
             // Mirror the backend's BE-04 cascade locally: the server just
             // cancelled every pending follow-up for this client (any
@@ -235,6 +245,12 @@ class ClientRepositoryImpl @Inject constructor(
         }
     }
 
+    /** The client's current appointment as the server just returned it (none = no row). */
+    private suspend fun mirrorAppointment(clientId: String, appointment: AppointmentResponse?) {
+        val entity = appointment?.let { runCatching { it.toEntity(clientId) }.getOrNull() }
+        if (entity == null) appointmentDao.deleteByClient(clientId) else appointmentDao.upsert(entity)
+    }
+
     override suspend fun upsertQuotation(
         clientId: String,
         bank: String,
@@ -243,20 +259,24 @@ class ClientRepositoryImpl @Inject constructor(
         notes: String?,
     ): OperationResult<Unit, ClientError> = withContext(Dispatchers.IO) {
         try {
-            val response = api.upsertQuotation(
-                clientId,
-                UpsertQuotationDto(
-                    bank = bank,
-                    quotedAmount = quotedAmount,
-                    biweeklyPayment = biweeklyPayment,
-                    notes = notes?.takeIf { it.isNotBlank() },
-                ),
-            )
-            // The PUT returns the full client with the quotation embedded —
-            // write it as the source of truth so the detail reflects it.
-            // `upsertServerSnapshot` keeps the per-agent `agentCallAttempts`
-            // and `cycleStartedAt` already on the device (see its KDoc).
-            dao.upsertServerSnapshot(response.data.toEntity())
+            // Request + store under the mirror lock (see agentStatusChange).
+            refreshAssignedMutex.withLock {
+                val response = api.upsertQuotation(
+                    clientId,
+                    UpsertQuotationDto(
+                        bank = bank,
+                        quotedAmount = quotedAmount,
+                        biweeklyPayment = biweeklyPayment,
+                        notes = notes?.takeIf { it.isNotBlank() },
+                    ),
+                )
+                // The PUT returns the full client with the quotation embedded —
+                // write it as the source of truth so the detail reflects it.
+                // `upsertServerSnapshot` keeps the per-agent `agentCallAttempts`
+                // and `cycleStartedAt` already on the device (see its KDoc).
+                dao.upsertServerSnapshot(response.data.toEntity())
+                mirrorAppointment(clientId, response.data.currentAppointment)
+            }
             OperationResult.Success(Unit)
         } catch (err: Throwable) {
             Log.w(TAG, "upsertQuotation($clientId) failed", err)
