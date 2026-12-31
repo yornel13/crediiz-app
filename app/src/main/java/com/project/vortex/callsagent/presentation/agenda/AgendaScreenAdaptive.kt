@@ -53,6 +53,7 @@ fun AgendaScreen(
     showRemindersTick: Int = 0,
     viewModel: AgendaViewModel = hiltViewModel(),
     remindersViewModel: RemindersViewModel = hiltViewModel(),
+    citedViewModel: CitedAgendaViewModel = hiltViewModel(),
 ) {
     var view by rememberSaveable { mutableStateOf(AgendaViewKind.FOLLOW_UPS) }
     // Each tick switches once: re-entering the tab or rotating must keep the
@@ -66,6 +67,7 @@ fun AgendaScreen(
     }
     val agenda by viewModel.agenda.collectAsState()
     val pendingReminders by remindersViewModel.pendingCount.collectAsState()
+    val cited by citedViewModel.cited.collectAsState()
 
     Column(modifier = Modifier.fillMaxSize()) {
         ViewPillSelector(
@@ -74,6 +76,11 @@ fun AgendaScreen(
                     AgendaViewKind.FOLLOW_UPS,
                     stringResource(R.string.agenda_view_follow_ups),
                     agenda.values.sumOf { it.size },
+                ),
+                ViewPillOption(
+                    AgendaViewKind.CITED,
+                    stringResource(R.string.agenda_view_cited),
+                    cited.size,
                 ),
                 ViewPillOption(
                     AgendaViewKind.REMINDERS,
@@ -86,7 +93,12 @@ fun AgendaScreen(
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
         )
         when (view) {
-            AgendaViewKind.FOLLOW_UPS -> FollowUpsAgenda(onFollowUpSelected, scrollToTopTick, viewModel)
+            AgendaViewKind.FOLLOW_UPS -> AgendaListDetail(onFollowUpSelected) { onSelect ->
+                AgendaListPane(onFollowUpSelected = onSelect, scrollToTopTick = scrollToTopTick, viewModel = viewModel)
+            }
+            AgendaViewKind.CITED -> AgendaListDetail(onFollowUpSelected) { onSelect ->
+                CitedAgendaPane(onClientSelected = onSelect, scrollToTopTick = scrollToTopTick, viewModel = citedViewModel)
+            }
             AgendaViewKind.REMINDERS -> RemindersScreen(
                 onClientSelected = onFollowUpSelected,
                 scrollToTopTick = scrollToTopTick,
@@ -97,21 +109,21 @@ fun AgendaScreen(
 }
 
 /** Sub-views of the Agenda tab. */
-enum class AgendaViewKind { FOLLOW_UPS, REMINDERS }
+enum class AgendaViewKind { FOLLOW_UPS, CITED, REMINDERS }
 
+/**
+ * A client list of the Agenda tab with the client detail beside it on wide
+ * screens. [list] gets the selection callback: full-screen navigation on
+ * compact screens, the detail pane on wide ones.
+ */
 @OptIn(ExperimentalMaterial3AdaptiveApi::class)
 @Composable
-private fun FollowUpsAgenda(
-    onFollowUpSelected: (String) -> Unit,
-    scrollToTopTick: Int,
-    viewModel: AgendaViewModel,
+private fun AgendaListDetail(
+    onClientSelected: (String) -> Unit,
+    list: @Composable (onSelect: (String) -> Unit) -> Unit,
 ) {
     if (!WindowSize.isWideWidth) {
-        AgendaListPane(
-            onFollowUpSelected = onFollowUpSelected,
-            scrollToTopTick = scrollToTopTick,
-            viewModel = viewModel,
-        )
+        list(onClientSelected)
         return
     }
 
@@ -164,21 +176,17 @@ private fun FollowUpsAgenda(
         navigator = navigator,
         listPane = {
             AnimatedPane {
-                AgendaListPane(
-                    onFollowUpSelected = { clientId ->
-                        scope.launch {
-                            if (paneExpansionState.currentAnchor == listFullAnchor) {
-                                paneExpansionState.animateTo(detailFullAnchor)
-                            }
-                            navigator.navigateTo(
-                                pane = ListDetailPaneScaffoldRole.Detail,
-                                contentKey = clientId,
-                            )
+                list { clientId ->
+                    scope.launch {
+                        if (paneExpansionState.currentAnchor == listFullAnchor) {
+                            paneExpansionState.animateTo(detailFullAnchor)
                         }
-                    },
-                    scrollToTopTick = scrollToTopTick,
-                    viewModel = viewModel,
-                )
+                        navigator.navigateTo(
+                            pane = ListDetailPaneScaffoldRole.Detail,
+                            contentKey = clientId,
+                        )
+                    }
+                }
             }
         },
         detailPane = {

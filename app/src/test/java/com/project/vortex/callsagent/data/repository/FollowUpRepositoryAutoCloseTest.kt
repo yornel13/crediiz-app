@@ -254,6 +254,8 @@ private class FakeFollowUpDao : FollowUpDao {
         error("not stubbed")
     override suspend fun replaceAgenda(followUps: List<FollowUpEntity>) = error("not stubbed")
     override suspend fun deletePending() = error("not stubbed")
+    override suspend fun idsWithUnsentCompletion(): List<String> = error("not stubbed")
+    override suspend fun clientIdsWithUnsentSchedule(): List<String> = error("not stubbed")
 }
 
 /** Noop API — tests only exercise local DAO paths. */

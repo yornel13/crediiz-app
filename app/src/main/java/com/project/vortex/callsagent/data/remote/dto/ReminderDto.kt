@@ -31,6 +31,8 @@ data class ReminderClientRef(
 data class AgentSettingsResponse(
     val businessCalendar: BusinessCalendarDto,
     val messageTemplates: Map<String, String>,
+    /** WhatsApp for appointment reports; `null` = no report button. */
+    val appointmentReportWhatsApp: String? = null,
 )
 
 @JsonClass(generateAdapter = true)

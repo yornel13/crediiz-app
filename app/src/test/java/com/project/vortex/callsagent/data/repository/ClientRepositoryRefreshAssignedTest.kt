@@ -2,6 +2,7 @@ package com.project.vortex.callsagent.data.repository
 
 import com.project.vortex.callsagent.common.telemetry.TelemetryLogger
 import com.project.vortex.callsagent.data.error.ErrorMapper
+import com.project.vortex.callsagent.data.local.db.InMemoryAppointmentDao
 import com.project.vortex.callsagent.data.local.db.InMemoryClientDao
 import com.project.vortex.callsagent.data.remote.api.ClientsApi
 import com.project.vortex.callsagent.data.remote.dto.AgentStatusChangeDto
@@ -23,6 +24,7 @@ import java.io.IOException
 import java.lang.reflect.Proxy
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
+import com.project.vortex.callsagent.data.sync.AssignedMirrorLock
 
 /**
  * [ClientRepositoryImpl.refreshAssigned] must apply server snapshots in the
@@ -42,7 +44,9 @@ class ClientRepositoryRefreshAssignedTest {
         statusChangeDao = unused(),
         followUpDao = unused(),
         reminderDao = unused(),
+        appointmentDao = InMemoryAppointmentDao(),
         errorMapper = ErrorMapper(Moshi.Builder().build(), TelemetryLogger()),
+        mirrorLock = AssignedMirrorLock(),
     )
 
     @Test

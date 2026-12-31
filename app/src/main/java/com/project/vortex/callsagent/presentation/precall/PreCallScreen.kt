@@ -1,5 +1,8 @@
 package com.project.vortex.callsagent.presentation.precall
 
+import com.project.vortex.callsagent.presentation.appointments.AppointmentDialogs
+import com.project.vortex.callsagent.presentation.appointments.AppointmentViewModel
+import com.project.vortex.callsagent.presentation.appointments.ClientAppointmentSection
 import android.annotation.SuppressLint
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -316,7 +319,6 @@ fun PreCallScreen(
                         viewModel.scheduleFollowUp(
                             scheduledAt = result.scheduledAt,
                             reason = result.reason,
-                            replacePending = result.replacePending,
                         )
                         activeSheet = ActiveSheet.None
                     },
@@ -508,6 +510,15 @@ private fun PreCallContent(
     // ClientRemindersSection).
     val remindersViewModel: RemindersViewModel = hiltViewModel()
     val reminderEditor = rememberReminderEditorController(remindersViewModel)
+    // Appointment block (Fase 2, punto 3): interactive surface only, its VM
+    // and dialogs outside the lazy list like the reminder editor.
+    val appointmentViewModel: AppointmentViewModel? = if (onSaveNote != null) {
+        hiltViewModel<AppointmentViewModel, AppointmentViewModel.Factory>(key = "appointment-${client.id}") { factory ->
+            factory.create(client.id)
+        }
+    } else {
+        null
+    }
 
     LazyColumn(
         contentPadding = PaddingValues(
@@ -558,6 +569,15 @@ private fun PreCallContent(
         // no separate collapsible card. The duplication of a "Personal
         // data" expander below the header was confusing and against
         // the reference mockup.
+
+        if (appointmentViewModel != null) {
+            item("client_appointment") {
+                ClientAppointmentSection(
+                    viewModel = appointmentViewModel,
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
+                )
+            }
+        }
 
         item("quotation_card") {
             QuotationCard(
@@ -641,6 +661,7 @@ private fun PreCallContent(
         }
     }
     reminderEditor.Dialogs()
+    appointmentViewModel?.let { AppointmentDialogs(it) }
 }
 
 // ─── Personal data (collapsible) ──────────────────────────────────────

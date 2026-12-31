@@ -11,7 +11,6 @@ import com.project.vortex.callsagent.common.enums.ClientStatus
 import com.project.vortex.callsagent.common.enums.RemovalReason
 import com.project.vortex.callsagent.common.enums.NoteType
 import com.project.vortex.callsagent.common.enums.SyncStatus
-import kotlinx.coroutines.flow.firstOrNull
 import com.project.vortex.callsagent.data.local.preferences.SettingsPreferences
 import com.project.vortex.callsagent.data.sync.SyncScheduler
 import com.project.vortex.callsagent.domain.call.CallController
@@ -174,10 +173,10 @@ class PreCallViewModel @AssistedInject constructor(
     /**
      * Agent-driven scheduling **without making a call** (HOW_IT_WORKS
      * §7 extension). If the client isn't INTERESTED yet, promote them
-     * with the chosen [level] first (agent-status-change). If a pending
-     * follow-up already exists for the client, mark it completed
-     * before creating the new one (replace semantics — D3 from the
-     * design discussion).
+     * with the chosen [level] first (agent-status-change). Every open
+     * follow-up of the client (future PENDING and vencidos) is cancelled
+     * locally before the new one is stored: the latest schedule wins,
+     * as on the backend.
      *
      * All steps are sequenced inside one coroutine: any failure short-
      * circuits and emits a snackbar.
@@ -185,7 +184,6 @@ class PreCallViewModel @AssistedInject constructor(
     fun scheduleFollowUp(
         scheduledAt: java.time.Instant,
         reason: String?,
-        replacePending: Boolean,
     ) {
         val client = _uiState.value.client ?: return
         viewModelScope.launch {
@@ -208,18 +206,15 @@ class PreCallViewModel @AssistedInject constructor(
                 }
             }
 
-            // 2. Replace semantics — mark the existing follow-up
-            //    completed locally. The sync push will propagate this
-            //    to the backend (the only supported "remove from
-            //    agenda" path; see HOW_IT_WORKS handoff §D3).
-            if (replacePending) {
-                val now = java.time.Instant.now()
-                followUpRepository.observeNextPendingForClient(client.id, now)
-                    .firstOrNull()
-                    ?.let { existing ->
-                        followUpRepository.markCompletedLocally(existing.mobileSyncId, now)
-                    }
-            }
+            // 2. The latest schedule wins — close every open follow-up of
+            //    the client locally: the future one the sheet warned about
+            //    AND any vencido (EXPIRED / past-due), so a rescheduled
+            //    vencido leaves the agenda at once. Cancelled, not
+            //    completed: no call was placed. Nothing to push for them —
+            //    the backend closes the same rows when the new follow-up
+            //    lands (FollowUpsService.create), and the agenda pull skips
+            //    them meanwhile (AgendaReconciliationPolicy).
+            followUpRepository.cancelActiveForClientLocally(client.id)
 
             // 3. Persist the new follow-up locally (no interaction
             //    attached — `interactionMobileSyncId = null`). Outbox

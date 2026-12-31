@@ -3,6 +3,7 @@ package com.project.vortex.callsagent.data.error
 import com.project.vortex.callsagent.common.error.ErrorCodes
 import com.project.vortex.callsagent.common.telemetry.TelemetryLogger
 import com.project.vortex.callsagent.data.remote.dto.ProblemDetails
+import com.project.vortex.callsagent.domain.error.AppointmentError
 import com.project.vortex.callsagent.domain.error.AuthError
 import com.project.vortex.callsagent.domain.error.ClientError
 import com.squareup.moshi.JsonDataException
@@ -95,6 +96,44 @@ class ErrorMapper @Inject constructor(
             else -> {
                 telemetry.unknownErrorCode(problem.code, problem.detail, problem.instance)
                 ClientError.Unknown(problem.code, problem.detail)
+            }
+        }
+    }
+
+    // ─── Appointments ───────────────────────────────────────────────────
+
+    fun toAppointmentError(t: Throwable): AppointmentError {
+        if (t is IOException) return AppointmentError.Network
+        if (t !is HttpException) {
+            return AppointmentError.Unknown(
+                code = "EXCEPTION",
+                detail = t.message ?: t::class.java.simpleName,
+            )
+        }
+        val problem = t.parseProblem()
+            ?: return AppointmentError.Unknown(
+                code = ErrorCodes.MALFORMED,
+                detail = "Server returned non-RFC9457 error body",
+            )
+        return when (problem.code) {
+            ErrorCodes.APPOINTMENT_OUTSIDE_HOURS,
+            ErrorCodes.APPOINTMENT_INVALID_FOR_MODE -> AppointmentError.Rejected(problem.reason)
+            // A shape the server refused: show the generic rejection, not its English detail.
+            ErrorCodes.VALIDATION_FAILED -> AppointmentError.Rejected(null)
+            ErrorCodes.BANK_NOT_FOUND -> AppointmentError.BankUnavailable
+            ErrorCodes.CLIENT_NOT_ELIGIBLE_FOR_APPOINTMENT -> AppointmentError.NotEligible
+            // A concurrent schedule of the same client lands as a conflict.
+            ErrorCodes.APPOINTMENT_NOT_EDITABLE,
+            ErrorCodes.RESOURCE_CONFLICT -> AppointmentError.NotEditable
+            ErrorCodes.CLIENT_NOT_ASSIGNED -> AppointmentError.NotAssigned
+            ErrorCodes.APPOINTMENT_NOT_FOUND,
+            ErrorCodes.CLIENT_NOT_FOUND,
+            ErrorCodes.RESOURCE_NOT_FOUND -> AppointmentError.NotFound
+            ErrorCodes.AUTH_SESSION_INVALIDATED,
+            ErrorCodes.AUTH_TOKEN_MISSING_SESSION -> AppointmentError.SessionExpired
+            else -> {
+                telemetry.unknownErrorCode(problem.code, problem.detail, problem.instance)
+                AppointmentError.Unknown(problem.code, problem.detail)
             }
         }
     }

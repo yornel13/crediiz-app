@@ -22,11 +22,14 @@ import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AccountBalance
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.WifiOff
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -67,6 +70,7 @@ import com.project.vortex.callsagent.presentation.agenda.AgendaScreen
 import com.project.vortex.callsagent.presentation.clients.ClientsScreen
 import com.project.vortex.callsagent.presentation.common.WindowSize
 import com.project.vortex.callsagent.presentation.navigation.HomeTabs
+import com.project.vortex.callsagent.presentation.banks.BanksScreen
 import com.project.vortex.callsagent.presentation.settings.SettingsScreen
 import com.project.vortex.callsagent.ui.components.CallReadinessBanner
 
@@ -79,6 +83,7 @@ private data class TabItem(
 private val tabs = listOf(
     TabItem(HomeTabs.CLIENTS, R.string.home_tab_clients, Icons.Filled.Person),
     TabItem(HomeTabs.AGENDA, R.string.home_tab_agenda, Icons.Filled.CalendarMonth),
+    TabItem(HomeTabs.BANKS, R.string.home_tab_banks, Icons.Filled.AccountBalance),
     TabItem(HomeTabs.SETTINGS, R.string.home_tab_settings, Icons.Filled.Settings),
 )
 
@@ -109,6 +114,8 @@ fun HomeScreen(
     val currentRoute = backStackEntry?.destination?.route
     val isStaleData by viewModel.isStaleData.collectAsState()
     val callReadiness by viewModel.callReadiness.collectAsState()
+    val banksHaveUpdates by viewModel.banksHaveUpdates.collectAsState()
+    val badgedRoutes = if (banksHaveUpdates) setOf(HomeTabs.BANKS) else emptySet()
     val showReadinessBanner = callReadiness !is CallReadiness.Ready &&
         callReadiness !is CallReadiness.Unknown
 
@@ -163,6 +170,7 @@ fun HomeScreen(
         // emulator/preview).
         CompactScaffold(
             tabs = tabs,
+            badgedRoutes = badgedRoutes,
             selectedRoute = selectedRoute,
             onTabClick = onTabClick,
             isStaleData = isStaleData,
@@ -214,6 +222,7 @@ fun HomeScreen(
     ) {
         CenteredNavigationRail(
             tabs = tabs,
+            badgedRoutes = badgedRoutes,
             selectedRoute = selectedRoute,
             onTabClick = onTabClick,
         )
@@ -262,6 +271,7 @@ fun HomeScreen(
 @Composable
 private fun CompactScaffold(
     tabs: List<TabItem>,
+    badgedRoutes: Set<String>,
     selectedRoute: (String) -> Boolean,
     onTabClick: (String) -> Unit,
     isStaleData: Boolean,
@@ -284,7 +294,7 @@ private fun CompactScaffold(
                     NavigationBarItem(
                         selected = selectedRoute(tab.route),
                         onClick = { onTabClick(tab.route) },
-                        icon = { Icon(tab.icon, contentDescription = tabLabel) },
+                        icon = { TabIcon(tab, tabLabel, tab.route in badgedRoutes) },
                         label = { Text(tabLabel) },
                         colors = NavigationBarItemDefaults.colors(
                             indicatorColor = MaterialTheme.colorScheme.primaryContainer,
@@ -325,6 +335,7 @@ private fun CompactScaffold(
 @Composable
 private fun CenteredNavigationRail(
     tabs: List<TabItem>,
+    badgedRoutes: Set<String>,
     selectedRoute: (String) -> Boolean,
     onTabClick: (String) -> Unit,
 ) {
@@ -337,7 +348,7 @@ private fun CenteredNavigationRail(
             NavigationRailItem(
                 selected = selectedRoute(tab.route),
                 onClick = { onTabClick(tab.route) },
-                icon = { Icon(tab.icon, contentDescription = tabLabel) },
+                icon = { TabIcon(tab, tabLabel, tab.route in badgedRoutes) },
                 label = { Text(tabLabel) },
                 colors = NavigationRailItemDefaults.colors(
                     indicatorColor = MaterialTheme.colorScheme.primaryContainer,
@@ -347,6 +358,14 @@ private fun CenteredNavigationRail(
             )
         }
         Spacer(Modifier.weight(1f))
+    }
+}
+
+/** Tab glyph with an optional dot (e.g. a bank whose policies changed). */
+@Composable
+private fun TabIcon(tab: TabItem, label: String, badged: Boolean) {
+    BadgedBox(badge = { if (badged) Badge() }) {
+        Icon(tab.icon, contentDescription = label)
     }
 }
 
@@ -379,6 +398,9 @@ private fun InnerNavHost(
                 scrollToTopTick = agendaScrollToTopTick,
                 showRemindersTick = agendaShowRemindersTick,
             )
+        }
+        composable(HomeTabs.BANKS) {
+            BanksScreen()
         }
         composable(HomeTabs.SETTINGS) {
             SettingsScreen(onLoggedOut = onLogout)

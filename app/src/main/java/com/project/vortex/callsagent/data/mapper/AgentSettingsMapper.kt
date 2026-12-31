@@ -24,4 +24,5 @@ fun AgentSettingsResponse.toDomain(): AgentSettings = AgentSettings(
         }.toMap(),
     ),
     messageTemplates = messageTemplates,
+    appointmentReportWhatsApp = appointmentReportWhatsApp?.takeIf { it.isNotBlank() },
 )

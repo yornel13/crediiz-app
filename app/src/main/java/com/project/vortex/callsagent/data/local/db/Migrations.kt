@@ -83,8 +83,28 @@ val MIGRATION_15_16 = object : Migration(15, 16) {
     }
 }
 
+/**
+ * v17: `appointments` — the client's current appointment (Fase 2, punto 3),
+ * one row per client. New table only: nothing existing changes. It fills on
+ * the next assigned pull.
+ */
+val MIGRATION_16_17 = object : Migration(16, 17) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `appointments` (`clientId` TEXT NOT NULL, `id` TEXT NOT NULL, " +
+                "`bankId` TEXT NOT NULL, `bankCode` TEXT NOT NULL, `bankName` TEXT NOT NULL, " +
+                "`appointmentMode` TEXT NOT NULL, `place` TEXT NOT NULL, `branchId` TEXT, " +
+                "`branchName` TEXT, `branchCity` TEXT, `branchAddress` TEXT, `externalAddress` TEXT, " +
+                "`locationNote` TEXT, `date` TEXT, `time` TEXT, `startsAt` INTEGER, " +
+                "`status` TEXT NOT NULL, `declineReason` TEXT, `signingStatus` TEXT NOT NULL, " +
+                "`createdAt` INTEGER NOT NULL, `updatedAt` INTEGER NOT NULL, PRIMARY KEY(`clientId`))",
+        )
+    }
+}
+
 /** All migrations, in order — registered through [withMigrationPolicy]. */
-val ALL_MIGRATIONS = arrayOf(MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16)
+val ALL_MIGRATIONS =
+    arrayOf(MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17)
 
 /**
  * First Room version that is reachable through hand-written migrations.

@@ -26,6 +26,7 @@ import java.io.File
  *  - 14 → 16 (from the exported `14.json`) runs both later steps in place;
  *  - 15 → 16 (the database of the reminders build, created from the exported
  *    `app/schemas/…/15.json`) gains the call author columns, empty;
+ *  - 16 → 17 adds the empty `appointments` table (Fase 2, punto 3);
  *  - a downgrade fails loudly and leaves the file untouched (it used to wipe);
  *  - only databases older than the first hand-written migration are rebuilt.
  *
@@ -151,6 +152,33 @@ class MigrationTest {
         assertTrue(migratedSchema.contains("interactions.agentId|TEXT|0|null|0"))
         assertTrue(migratedSchema.contains("interactions.agentName|TEXT|0|null|0"))
         assertEquals(describeSchema(fresh), migratedSchema)
+    }
+
+    // ─── 16 → 17 ────────────────────────────────────────────────────────────
+
+    @Test
+    fun `16 to 17 adds the empty appointments table and keeps every call`() {
+        createDatabaseFromExportedSchema(version = 16) { db ->
+            db.execSQL(INSERT_V13_CLIENT)
+            db.execSQL(INSERT_PENDING_INTERACTION)
+        }
+
+        val room = openWithShippedPolicy(MIGRATED_DB)
+
+        assertEquals(LATEST_VERSION, room.openHelper.readableDatabase.version)
+        assertEquals(listOf("call-1"), room.interactionIds())
+        assertEquals(listOf("PENDING"), room.columnValues("interactions", "syncStatus"))
+        assertEquals(emptyList<String>(), room.columnValues("appointments", "clientId"))
+    }
+
+    @Test
+    fun `16 to 17 yields exactly the schema Room creates for a fresh database`() {
+        createDatabaseFromExportedSchema(version = 16)
+
+        val migrated = openWithShippedPolicy(MIGRATED_DB)
+        val fresh = openWithShippedPolicy(FRESH_DB)
+
+        assertEquals(describeSchema(fresh), describeSchema(migrated))
     }
 
     // ─── No migration path ──────────────────────────────────────────────────
@@ -301,9 +329,10 @@ class MigrationTest {
         const val FRESH_DB = "migration-test-fresh.db"
 
         /** The version `AppDatabase` declares. */
-        const val LATEST_VERSION = 16
+        const val LATEST_VERSION = 17
 
         val EXPECTED_TABLES = listOf(
+            "appointments",
             "clients",
             "follow_ups",
             "interactions",
