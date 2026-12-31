@@ -35,4 +35,6 @@ data class ProblemDetails(
     val field: String? = null,
     val value: String? = null,
     val clientId: String? = null,
+    /** `APPOINTMENT_OUTSIDE_HOURS` / `APPOINTMENT_INVALID_FOR_MODE`: which rule failed. */
+    val reason: String? = null,
 )

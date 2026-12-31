@@ -1,5 +1,6 @@
 package com.project.vortex.callsagent.data.repository
 
+import com.project.vortex.callsagent.data.local.db.InMemoryAppointmentDao
 import com.project.vortex.callsagent.common.enums.CallOutcome
 import com.project.vortex.callsagent.common.enums.ClientStatus
 import com.project.vortex.callsagent.common.enums.RemovalReason
@@ -64,7 +65,7 @@ class ClientRepositoryAgentStatusChangeTest {
     private val api = FakeClientsApi()
 
     private val repo: ClientRepositoryImpl
-        get() = ClientRepositoryImpl(api, dao, statusChangeDao, followUpDao, reminderDao, mapper)
+        get() = ClientRepositoryImpl(api, dao, statusChangeDao, followUpDao, reminderDao, InMemoryAppointmentDao(), mapper)
 
     @Test
     fun `CLIENT_REASON_REQUIRED problem+json maps to ReasonRequired and writes nothing`() = runBlocking {

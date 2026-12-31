@@ -93,4 +93,10 @@ data class ClientResponse(
      * that doesn't include it — degrades gracefully.
      */
     val cycleStartedAt: String? = null,
+    /**
+     * The client's current appointment (Fase 2, punto 3): active, or the last
+     * declined one not redone. `null` when there is none or the backend
+     * predates it.
+     */
+    val currentAppointment: AppointmentResponse? = null,
 )

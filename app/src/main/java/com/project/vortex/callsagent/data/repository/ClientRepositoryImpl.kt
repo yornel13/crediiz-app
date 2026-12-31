@@ -4,6 +4,7 @@ import android.util.Log
 import com.project.vortex.callsagent.common.enums.CallOutcome
 import com.project.vortex.callsagent.common.enums.ClientStatus
 import com.project.vortex.callsagent.common.enums.RemovalReason
+import com.project.vortex.callsagent.data.local.db.AppointmentDao
 import com.project.vortex.callsagent.data.local.db.ClientDao
 import com.project.vortex.callsagent.data.local.db.FollowUpDao
 import com.project.vortex.callsagent.data.local.db.LocalAgentStatusChangeDao
@@ -50,6 +51,7 @@ class ClientRepositoryImpl @Inject constructor(
     private val statusChangeDao: LocalAgentStatusChangeDao,
     private val followUpDao: FollowUpDao,
     private val reminderDao: ReminderDao,
+    private val appointmentDao: AppointmentDao,
     private val errorMapper: ErrorMapper,
 ) : ClientRepository {
 
@@ -76,6 +78,13 @@ class ClientRepositoryImpl @Inject constructor(
                     val envelope = api.getAssigned(null)
                     val entities = envelope.data.map { it.toEntity() }
                     dao.replaceAllAssigned(entities)
+                    // Each client's current appointment rides the same pull
+                    // (Fase 2, punto 3); a client without one loses its row.
+                    appointmentDao.replaceAll(
+                        envelope.data.mapNotNull { client ->
+                            client.currentAppointment?.let { runCatching { it.toEntity(client.id) }.getOrNull() }
+                        },
+                    )
                 }
             }
         }

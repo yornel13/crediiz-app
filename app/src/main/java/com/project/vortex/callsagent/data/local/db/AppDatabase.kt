@@ -3,6 +3,7 @@ package com.project.vortex.callsagent.data.local.db
 import androidx.room.Database
 import androidx.room.RoomDatabase
 import androidx.room.TypeConverters
+import com.project.vortex.callsagent.data.local.entity.AppointmentEntity
 import com.project.vortex.callsagent.data.local.entity.ClientEntity
 import com.project.vortex.callsagent.data.local.entity.FollowUpEntity
 import com.project.vortex.callsagent.data.local.entity.InteractionEntity
@@ -22,6 +23,7 @@ import com.project.vortex.callsagent.data.local.entity.ReminderEntity
         LocalAgentStatusChangeEntity::class,
         ReminderEntity::class,
         OutboundMessageEntity::class,
+        AppointmentEntity::class,
     ],
     // v12: ClientEntity.agentCallAttempts (per-agent attempt count from the
     // server, drives the "Sin llamar" vs "Para reintentar" split).
@@ -36,11 +38,13 @@ import com.project.vortex.callsagent.data.local.entity.ReminderEntity
     // MIGRATION_14_15.
     // v16: InteractionEntity author (agentId/agentName) — calls inherited
     // through a client transfer show who made them. MIGRATION_15_16.
+    // v17: `appointments` — the client's current appointment (Fase 2,
+    // punto 3). MIGRATION_16_17.
     //
-    // RULE: no later build may declare a version below 16 (a downgrade
+    // RULE: no later build may declare a version below 17 (a downgrade
     // crashes on open instead of wiping — see Migrations.kt). The schema of
     // every version is exported to app/schemas and must be committed.
-    version = 16,
+    version = 17,
     exportSchema = true,
 )
 @TypeConverters(Converters::class)
@@ -53,6 +57,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun localAgentStatusChangeDao(): LocalAgentStatusChangeDao
     abstract fun reminderDao(): ReminderDao
     abstract fun outboundMessageDao(): OutboundMessageDao
+    abstract fun appointmentDao(): AppointmentDao
 
     companion object {
         const val DATABASE_NAME = "calls_agent.db"

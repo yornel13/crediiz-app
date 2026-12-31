@@ -26,6 +26,13 @@ object ErrorCodes {
     const val CLIENT_DUPLICATE_KEY = "CLIENT_DUPLICATE_KEY"
     const val CLIENT_NOT_FOUND = "CLIENT_NOT_FOUND"
 
+    // ─── Appointments ───────────────────────────────────────────────────
+    const val APPOINTMENT_NOT_FOUND = "APPOINTMENT_NOT_FOUND"
+    const val APPOINTMENT_OUTSIDE_HOURS = "APPOINTMENT_OUTSIDE_HOURS"
+    const val APPOINTMENT_INVALID_FOR_MODE = "APPOINTMENT_INVALID_FOR_MODE"
+    const val APPOINTMENT_NOT_EDITABLE = "APPOINTMENT_NOT_EDITABLE"
+    const val CLIENT_NOT_ELIGIBLE_FOR_APPOINTMENT = "CLIENT_NOT_ELIGIBLE_FOR_APPOINTMENT"
+
     // ─── Generic ────────────────────────────────────────────────────────
     const val VALIDATION_FAILED = "VALIDATION_FAILED"
     const val RESOURCE_NOT_FOUND = "RESOURCE_NOT_FOUND"

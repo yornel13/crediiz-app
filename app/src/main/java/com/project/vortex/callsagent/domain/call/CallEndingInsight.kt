@@ -29,11 +29,16 @@ data class CallEndingInsight(
          * VOICEMAIL live here on purpose: both are only knowable once the call
          * connects (someone says it's the wrong number; the voicemail greeting
          * plays). Neither can happen on a call that never connected.
+         *
+         * SOLD ("Vendido") is no longer offered (Fase 2, punto 3, decision
+         * D3): a sale closes when the client signs, which the agent marks with
+         * "Marcar Firmado" on the appointment and the admin confirms — the
+         * only path to CONVERTED (RF-09). The enum value stays: older calls
+         * and app 1.2.0 still carry it.
          */
         private val ANSWERED_OUTCOMES = listOf(
             CallOutcome.INTERESTED,
             CallOutcome.SCHEDULED,
-            CallOutcome.SOLD,
             CallOutcome.NOT_INTERESTED,
             CallOutcome.DO_NOT_CALL,
             CallOutcome.WRONG_NUMBER,

@@ -10,6 +10,7 @@ import com.project.vortex.callsagent.data.local.db.LocalAgentStatusChangeDao
 import com.project.vortex.callsagent.data.local.db.MissedCallDao
 import com.project.vortex.callsagent.data.local.db.NoteDao
 import com.project.vortex.callsagent.data.local.db.OutboundMessageDao
+import com.project.vortex.callsagent.data.local.db.AppointmentDao
 import com.project.vortex.callsagent.data.local.db.ReminderDao
 import com.project.vortex.callsagent.data.local.db.withMigrationPolicy
 import dagger.Module
@@ -42,6 +43,7 @@ object DatabaseModule {
     @Provides fun provideFollowUpDao(db: AppDatabase): FollowUpDao = db.followUpDao()
     @Provides fun provideMissedCallDao(db: AppDatabase): MissedCallDao = db.missedCallDao()
     @Provides fun provideReminderDao(db: AppDatabase): ReminderDao = db.reminderDao()
+    @Provides fun provideAppointmentDao(db: AppDatabase): AppointmentDao = db.appointmentDao()
     @Provides
     fun provideOutboundMessageDao(db: AppDatabase): OutboundMessageDao = db.outboundMessageDao()
     @Provides

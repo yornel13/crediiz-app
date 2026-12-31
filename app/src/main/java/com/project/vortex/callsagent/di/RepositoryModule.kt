@@ -1,6 +1,7 @@
 package com.project.vortex.callsagent.di
 
 import com.project.vortex.callsagent.data.repository.AgentSettingsRepositoryImpl
+import com.project.vortex.callsagent.data.repository.AppointmentRepositoryImpl
 import com.project.vortex.callsagent.data.repository.BankCatalogRepositoryImpl
 import com.project.vortex.callsagent.data.repository.AuthRepositoryImpl
 import com.project.vortex.callsagent.data.repository.ClientActivityRepositoryImpl
@@ -12,6 +13,7 @@ import com.project.vortex.callsagent.data.repository.NoteRepositoryImpl
 import com.project.vortex.callsagent.data.repository.OutboundMessageRepositoryImpl
 import com.project.vortex.callsagent.data.repository.ReminderRepositoryImpl
 import com.project.vortex.callsagent.domain.repository.AgentSettingsRepository
+import com.project.vortex.callsagent.domain.repository.AppointmentRepository
 import com.project.vortex.callsagent.domain.repository.BankCatalogRepository
 import com.project.vortex.callsagent.domain.repository.AuthRepository
 import com.project.vortex.callsagent.domain.repository.ClientActivityRepository
@@ -71,6 +73,12 @@ abstract class RepositoryModule {
     abstract fun bindAgentSettingsRepository(
         impl: AgentSettingsRepositoryImpl,
     ): AgentSettingsRepository
+
+    @Binds
+    @Singleton
+    abstract fun bindAppointmentRepository(
+        impl: AppointmentRepositoryImpl,
+    ): AppointmentRepository
 
     @Binds
     @Singleton

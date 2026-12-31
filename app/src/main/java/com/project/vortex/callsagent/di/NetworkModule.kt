@@ -2,6 +2,7 @@ package com.project.vortex.callsagent.di
 
 import com.project.vortex.callsagent.BuildConfig
 import com.project.vortex.callsagent.data.remote.api.AgentSettingsApi
+import com.project.vortex.callsagent.data.remote.api.AppointmentsApi
 import com.project.vortex.callsagent.data.remote.api.BankCatalogApi
 import com.project.vortex.callsagent.data.remote.api.AuthApi
 import com.project.vortex.callsagent.data.remote.api.ClientsApi
@@ -114,4 +115,8 @@ object NetworkModule {
     @Provides @Singleton
     fun provideBankCatalogApi(retrofit: Retrofit): BankCatalogApi =
         retrofit.create(BankCatalogApi::class.java)
+
+    @Provides @Singleton
+    fun provideAppointmentsApi(retrofit: Retrofit): AppointmentsApi =
+        retrofit.create(AppointmentsApi::class.java)
 }
